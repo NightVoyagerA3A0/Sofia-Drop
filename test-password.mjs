@@ -24,6 +24,26 @@ function setup(input) {
   assert.ok(!result.stdout.includes(original))
   return readFileSync(file, 'utf8').trim()
 }
+// Run the real recovery script and SQL against the disposable database.
+// Stand in for Compose transport only. The test starts the server itself.
+function recover(lines, restart, success = true) {
+  const result = spawnSync(bash, ['-c', `
+    docker() {
+      if [[ "$*" == "compose restart drop" ]]; then echo RESTART; return; fi
+      [[ "$1 $2 $3 $4 $5 $6" == "compose exec -T drop node -e" ]] || return 1
+      node -e "$7" -- "$TEST_DB" "\${@:10}"
+    }
+    source ./reset.sh docker
+  `], {
+    env: { ...env, TEST_DB: join(cwd, 'data.db') },
+    input: lines.join('\n') + '\n', encoding: 'utf8',
+  })
+  const output = result.stdout + result.stderr
+  assert.equal(result.status === 0, success, output)
+  assert.equal(output.includes('RESTART'), restart)
+  assert.ok(!output.includes('recovery test secret'))
+  return output
+}
 let child
 function call(path, password, data, user = 'demo') {
   return new Promise((resolve, reject) => {
@@ -86,6 +106,36 @@ try {
   await start()
   assert.equal((await call('/settings', next)).status, 401)
   assert.equal((await call('/settings', next, undefined, 'second')).status, 200)
+  const message = { text: 'weekend picnic' }
+  const attachment = { text: 'picnic supplies' }
+  assert.equal((await call('/text', next, message, 'second')).status, 201)
+  assert.equal((await call('/upload?name=list.txt', next, attachment, 'second')).status, 201)
+  const search = (pw, name) => call('/search', pw, { term: 'weekend' }, name)
+  let before
+  for (let i = 0; i < 50; i++) {
+    before = await search(next, 'second')
+    if (JSON.parse(before.text).length) break
+    await wait(100)
+  }
+  assert.equal(JSON.parse(before.text).length, 1)
+  await stop()
+  assert.match(recover([''], false), /当前用户名：second/)
+  const reset = 'recovery test secret'
+  recover(['1', reset, 'mismatch'], false, false)
+  await start()
+  assert.equal((await call('/settings', next, undefined, 'second')).status, 200)
+  await stop()
+  recover(['1', reset, reset], true)
+  await start()
+  assert.equal((await call('/settings', next, undefined, 'second')).status, 401)
+  assert.equal((await call('/settings', reset, undefined, 'second')).status, 200)
+  await stop()
+  recover(['2', 'wrong', 'owner', 'owner', 'owner', original, original], true)
+  await start()
+  assert.equal((await call('/settings', reset, undefined, 'second')).status, 401)
+  assert.equal((await call('/settings', original, undefined, 'owner')).status, 200)
+  assert.deepEqual(await search(original, 'owner'), before)
+  assert.equal((await call('/file/2', original, undefined, 'owner')).text, JSON.stringify(attachment))
   await stop()
   writeFileSync(file, original + '\n')
   assert.match(setup(''), /:sofia$/)
@@ -95,7 +145,7 @@ try {
   await stop()
   rmSync(file)
   assert.match(setup(['', '', original, original, ''].join('\n')), /:sofia$/)
-  console.log('PASS: installer, HTTPS login, password change, persistence and migration')
+  console.log('PASS: installer, HTTPS login, password change, persistence, recovery, retained data and migration')
 } finally {
   await stop()
   rmSync(cwd, { recursive: true, force: true })

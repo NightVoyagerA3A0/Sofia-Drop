@@ -66,6 +66,19 @@ docker compose ps
 
 默认使用本地模型，无需配置 API Key。
 
+### 忘记用户名或密码
+
+登录服务器，在源码目录下运行重置脚本。
+
+| 安装方式 | 命令 |
+| --- | --- |
+| Linux（systemd） | `sudo bash reset.sh` |
+| Docker Compose（容器运行中） | `bash reset.sh docker` |
+
+脚本会显示当前用户名。只想查看用户名，按回车退出即可。选择 `1` 重置密码，选择 `2` 同时重置用户名和密码。无需原密码。
+
+重置后服务会重启，原有消息、文件和设置都会保留。
+
 <details>
 <summary>备份与更新</summary>
 
