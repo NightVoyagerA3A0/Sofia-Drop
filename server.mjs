@@ -15,7 +15,8 @@ for (const f of fs.readdirSync('.'))
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import https from 'node:https'
-import { timingSafeEqual, createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { timingSafeEqual, createHash, randomBytes, scrypt, scryptSync } from 'node:crypto'
 const env = process.env
 const credential = (name) =>
   env.CREDENTIALS_DIRECTORY && fs.existsSync(join(env.CREDENTIALS_DIRECTORY, name))
@@ -24,10 +25,58 @@ const credential = (name) =>
 const proxy = credential('proxy')
 const configDir = env.CONFIG_DIR || '/etc/sofia-drop'
 const read = (file) => fs.readFileSync(join(configDir, file), 'utf8').trim()
-const expected = proxy || 'Basic ' + Buffer.from('sofia:' + read('password')).toString('base64')
-if (expected.length < 32) throw Error('Missing or weak credential')
 const digest = (s) => createHash('sha256').update(s).digest()
-const required = digest(expected)
+let username = 'sofia'
+const basic = (password) => 'Basic ' + Buffer.from(username + ':' + password).toString('base64')
+function encode(password) {
+  const salt = randomBytes(16).toString('hex')
+  return 'scrypt-v1:' + salt + ':' + scryptSync(password, salt, 32).toString('hex')
+}
+let required, verifier
+if (proxy) {
+  if (proxy.length < 32) throw Error('Missing or weak credential')
+  required = digest(proxy)
+} else {
+  db.exec('CREATE TABLE IF NOT EXISTS login(id INTEGER PRIMARY KEY CHECK(id=1), verifier TEXT NOT NULL, username TEXT NOT NULL)')
+  const account = db.prepare('SELECT verifier,username FROM login WHERE id=1').get()
+  if (account) {
+    username = account.username
+    verifier = account.verifier
+  } else {
+    const initial = read('password')
+    if (Buffer.byteLength(initial) < 12) throw Error('Missing or weak credential')
+    const setup = /^(scrypt-v1:[a-f0-9]{32}:[a-f0-9]{64}):([a-zA-Z0-9_.-]{1,64})$/.exec(initial)
+    if (setup) username = setup[2]
+    verifier = setup ? setup[1] : encode(initial)
+    db.prepare('INSERT INTO login VALUES(1,?,?)').run(verifier, username)
+  }
+}
+// Basic auth repeats on every request. Only derive the key until the first successful login.
+const derive = promisify(scrypt)
+let checking = 0
+async function authorized(header) {
+  if (!header) return false
+  if (required) return timingSafeEqual(digest(header), required)
+  if (!header.startsWith('Basic ')) return false
+  const value = Buffer.from(header.slice(6), 'base64').toString('utf8')
+  const password = value.slice(username.length + 1)
+  if (basic(password) !== header) return false
+  if (checking >= 2) return false
+  const snapshot = verifier
+  const [, salt, hash] = snapshot.split(':')
+  checking++
+  try {
+    const key = await derive(password, salt, 32)
+    if (snapshot !== verifier || basic(password) !== header) return false
+    if (!timingSafeEqual(key, Buffer.from(hash, 'hex'))) return false
+    required = digest(header)
+    return true
+  } catch {
+    return false
+  } finally {
+    checking--
+  }
+}
 const mib = 1048576
 const defaults = {
   capacity: 1024,
@@ -79,7 +128,7 @@ function roleKey(role, p) {
   if (endpoints[p.kind] === p.base) return stored(p.kind)
 }
 function settings() {
-  const info = { ...cfg, small: state }
+  const info = { ...cfg, small: state, username: proxy ? null : username }
   for (const role of roles) info[role] = { ...cfg[role], configured: !!roleKey(role, cfg[role]) }
   return info
 }
@@ -617,7 +666,11 @@ server.on('request', async (q, r) => {
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   )
-  if (!timingSafeEqual(digest(q.headers[proxy ? 'x-drop-proxy' : 'authorization'] || ''), required)) {
+  if (q.method === 'GET' && q.url === '/health' && q.socket.remoteAddress === '127.0.0.1') {
+    r.writeHead(['ready', 'off'].includes(state) ? 204 : 503)
+    return r.end()
+  }
+  if (!(await authorized(q.headers[proxy ? 'x-drop-proxy' : 'authorization']))) {
     if (!proxy) r.setHeader('WWW-Authenticate', 'Basic realm="Sofia Drop", charset="UTF-8"')
     r.writeHead(401)
     r.end()
@@ -641,6 +694,25 @@ server.on('request', async (q, r) => {
       end(200, JSON.stringify(v))
     }
     if (q.method === 'GET' && u.pathname === '/settings') return json(settings())
+    if (q.method === 'POST' && u.pathname === '/account') {
+      if (proxy) return end(403)
+      const { current, next, confirm, username: name } = await jsonBody(q)
+      if (typeof current !== 'string' || !timingSafeEqual(digest(basic(current)), required)) return end(400, '当前密码不正确')
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9_.-]{1,64}$/.test(name))
+        return end(400, '用户名限 1 至 64 位，可用英文字母、数字、点、下划线和短横线')
+      if (next === '' && confirm === '' && name === username) return end(400, '请修改用户名或填写新密码')
+      if (typeof next !== 'string' || (next && ([...next].length < 12 || [...next].length > 128 ||
+          next !== next.trim() || /[\x00-\x1f\x7f]/.test(next))))
+        return end(400, '请输入 12 至 128 个字符，首尾不能有空格')
+      if (next !== confirm) return end(400, '两次输入的新密码不一致')
+      if (next === current) return end(400, '新密码与当前密码相同')
+      const updated = next ? encode(next) : verifier
+      db.prepare('UPDATE login SET verifier=?, username=? WHERE id=1').run(updated, name)
+      username = name
+      required = digest(basic(next || current))
+      verifier = updated
+      return json({ ok: true })
+    }
     if (q.method === 'POST' && u.pathname === '/models') {
       const v = await jsonBody(q)
       if (!roles.includes(v.role)) return end(400)

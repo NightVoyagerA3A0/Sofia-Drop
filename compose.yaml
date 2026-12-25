@@ -15,7 +15,7 @@ services:
       - ./.runtime/cert.pem:/etc/sofia-drop/cert.pem:ro
       - ./.runtime/key.pem:/etc/sofia-drop/key.pem:ro
     healthcheck:
-      test: ["CMD", "node", "-e", "const q=require('https').get({host:'127.0.0.1',port:8445,path:'/status',rejectUnauthorized:false,auth:'sofia:'+require('fs').readFileSync('/etc/sofia-drop/password','utf8').trim()},r=>{let b='';r.on('data',c=>b+=c);r.on('end',()=>process.exit(r.statusCode===200&&['ready','off'].includes(JSON.parse(b).small)?0:1))});q.on('error',()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "require('https').get({host:'127.0.0.1',port:8445,path:'/health',rejectUnauthorized:false},r=>process.exit(r.statusCode===204?0:1))"]
       interval: 30s
       start_period: 12s
       timeout: 6s

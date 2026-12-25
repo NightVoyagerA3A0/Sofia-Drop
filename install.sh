@@ -40,6 +40,7 @@ if [[ ! -x "$nodebin" || "$nodebin" == /root/* || "$nodebin" == /home/* ]] || ! 
   install -m755 "$temp/$dist/bin/node" "$nodebin"
  fi
 fi
+setup_password "$nodebin"
 "$nodebin" test.mjs
 install -m644 server.mjs index.html detect.mjs LICENSE "$base/"
 cp -R model vendor "$base/"

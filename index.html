@@ -22,7 +22,7 @@
       height: 100dvh;
     }
     header,
-    form {
+    footer form {
       display: flex;
       gap: 12px;
       align-items: center;
@@ -96,7 +96,7 @@
       margin: 0 auto;
       padding-bottom: max(16px, env(safe-area-inset-bottom));
     }
-    form {
+    footer form {
       background: white;
       border: 1px solid #dae6df;
       padding: 8px;
@@ -883,7 +883,8 @@
     </div>
     <nav id="tabs">
       <button id="aiTab" aria-pressed="true">隐私判断</button
-      ><button id="diskTab" aria-pressed="false">文件存储</button>
+      ><button id="diskTab" aria-pressed="false">文件存储</button
+      ><button id="passwordTab" aria-pressed="false" hidden>账户</button>
     </nav>
     <div class="sheet">
       <section id="ai">
@@ -930,6 +931,13 @@
           ></label
         >
       </section>
+      <form id="passwordForm" hidden method="post">
+        <label class="field">用户名<input id="username" autocomplete="username" maxlength="64" required /></label>
+        <label class="field">当前密码<input type="password" id="currentPassword" autocomplete="current-password" required /></label>
+        <label class="field">新密码<input type="password" id="newPassword" autocomplete="new-password" placeholder="12 至 128 个字符，留空不修改" /></label>
+        <label class="field">确认新密码<input type="password" id="confirmPassword" autocomplete="new-password" /></label>
+        <button type="submit" hidden>保存更改</button>
+      </form>
     </div>
     <div class="bottom">
       <output id="error" role="alert"></output><button id="cancel">取消</button
@@ -951,7 +959,7 @@
     const $ = (s) => document.querySelector(s),
       main = $('main'),
       box = $('textarea'),
-      pick = $('input'),
+      pick = $('footer input[type=file]'),
       note = $('#note'),
       list = $('#list'),
       older = $('#older')
@@ -1144,16 +1152,25 @@
     const field = (role, name) => $('#' + role + ' [name="' + name + '"]')
 
     let local = true
-    function tabs(ai) {
+    function tabs(section) {
+      const ai = section === 'ai'
+      const password = section === 'account'
+      $('#passwordForm').hidden = !password
+      if (!password) $('#passwordForm').reset()
+      else $('#username').value = config.username
+      $('#passwordTab').setAttribute('aria-pressed', String(password))
+      $('#save').textContent = password ? '保存更改' : '保存设置'
+      $('#error').textContent = ''
       $('#ai').hidden = !ai
-      $('#disk').hidden = ai
+      $('#disk').hidden = section !== 'disk'
       prefs.classList.toggle('compact', !ai || local)
       $('#aiTab').setAttribute('aria-pressed', String(ai))
-      $('#diskTab').setAttribute('aria-pressed', String(!ai))
+      $('#diskTab').setAttribute('aria-pressed', String(section === 'disk'))
       $('.sheet').scrollTop = 0
     }
-    $('#aiTab').onclick = () => tabs(true)
-    $('#diskTab').onclick = () => tabs(false)
+    $('#aiTab').onclick = () => tabs('ai')
+    $('#passwordTab').onclick = () => tabs('account')
+    $('#diskTab').onclick = () => tabs('disk')
     function route(on) {
       local = on
       if (!on) {
@@ -1352,12 +1369,13 @@
         const r = await fetch('/settings')
         if (!r.ok) throw Error()
         config = await r.json()
+        $('#passwordTab').hidden = !config.username
         for (const k of ['capacity', 'single', 'reserve', 'threshold']) $('#' + k).value = config[k]
         $('#cards').replaceChildren()
         roles.forEach(createCard)
         $('#summarize').checked = config.summarize
         $('#ondevice a').title = '模型来源 · Hugging Face'
-        tabs(true)
+        tabs('ai')
         route(config.provider === 'local')
         info()
         prefs.showModal()
@@ -1366,18 +1384,45 @@
       }
     }
     $('#cancel').onclick = $('#dismiss').onclick = () => prefs.close()
-    prefs.onclose = () => $('#cards').replaceChildren()
+    prefs.onclose = () => {
+      $('#cards').replaceChildren()
+      $('#passwordForm').reset()
+    }
+    $('#passwordForm').onsubmit = async (event) => {
+      event.preventDefault()
+      if ($('#save').disabled) return
+      const current = $('#currentPassword').value
+      const next = $('#newPassword').value
+      const confirm = $('#confirmPassword').value
+      if (next !== confirm) {
+        $('#error').textContent = '两次输入的新密码不一致'
+        $('#confirmPassword').select()
+        return
+      }
+      $('#save').disabled = true
+      try {
+        await post('account', { username: $('#username').value, current, next, confirm })
+        prefs.close()
+        alert('账户已更新，请重新登录。')
+        location.reload()
+      } catch (e) {
+        $('#error').textContent = e.message
+      } finally {
+        $('#save').disabled = false
+      }
+    }
     $('#save').onclick = async () => {
+      if (!$('#passwordForm').hidden) return $('#passwordForm').requestSubmit()
       const v = values()
       if (!local && (!v.decision.model || (v.summarize && !v.summary.model))) {
-        tabs(true)
+        tabs('ai')
         $('#error').textContent = '请获取并选择模型'
         return
       }
       for (const k of ['capacity', 'single', 'reserve', 'threshold']) {
         const f = $('#' + k)
         if (!f.checkValidity()) {
-          tabs(k === 'threshold')
+          tabs(k === 'threshold' ? 'ai' : 'disk')
           f.reportValidity()
           return
         }
@@ -1525,7 +1570,7 @@
       let text = box.value
       if (!files.length && !text.trim()) return
       busy = true
-      document.querySelectorAll('form button').forEach((b) => (b.disabled = true))
+      document.querySelectorAll('footer form button').forEach((b) => (b.disabled = true))
       try {
         for (let file of files.length ? files : [null]) {
           if (file && file.size > maxSize) throw Error('单文件上限 ' + size(maxSize))
@@ -1559,10 +1604,10 @@
       } finally {
         check()
         busy = false
-        document.querySelectorAll('form button').forEach((b) => (b.disabled = false))
+        document.querySelectorAll('footer form button').forEach((b) => (b.disabled = false))
       }
     }
-    $('form').onsubmit = (e) => {
+    $('footer form').onsubmit = (e) => {
       e.preventDefault()
       send([])
     }

@@ -12,11 +12,46 @@ if [[ -f "$cfg/address" ]] && [[ "$(cat "$cfg/address")" != "$address" ]]; then
   echo "已有其他地址的配置，停止以免覆盖证书。"; exit 1
 fi
 printf '%s\n' "$address" > "$cfg/address"
-if [[ ! -s "$cfg/password" ]]; then
-  openssl rand -hex 18 > "$cfg/password"
-  echo '首次登录用户 sofia，请保存以下随机密码'
-  cat "$cfg/password"
-fi
+setup_password() {
+  local first again username=sofia
+  if [[ -s "$cfg/password" ]]; then
+    if grep -Eq '^scrypt-v1:[a-f0-9]{32}:[a-f0-9]{64}:[a-zA-Z0-9_.-]{1,64}$' "$cfg/password"; then return; fi
+    # Existing installations used a plaintext bootstrap password.
+    first=$(cat "$cfg/password")
+  else
+    while true; do
+      printf '用户名（默认 sofia）: ' >&2
+      IFS= read -r username || return 1
+      username=${username:-sofia}
+      if [[ "$username" =~ ^[a-zA-Z0-9_.-]{1,64}$ ]]; then break; fi
+      echo '用户名限 1 至 64 位，可用英文字母、数字、点、下划线和短横线。' >&2
+    done
+    while true; do
+      printf '设置登录密码（12 至 128 个字符）: ' >&2
+      IFS= read -rs first || return 1
+      printf '\n' >&2
+      if (( ${#first} < 12 || ${#first} > 128 )) || [[ "$first" =~ ^[[:space:]]|[[:space:]]$|[[:cntrl:]] ]]; then
+        echo '请输入 12 至 128 个字符，首尾不能有空格。' >&2
+        continue
+      fi
+      printf '再次输入登录密码: ' >&2
+      IFS= read -rs again || return 1
+      printf '\n' >&2
+      if [[ "$first" == "$again" ]]; then break; fi
+      echo '两次密码不一致，请重新设置。' >&2
+    done
+  fi
+  local encoded
+  encoded=$(printf '%s' "$first" | "$@" -e '
+    const c=require("node:crypto"), p=require("node:fs").readFileSync(0,"utf8").trim()
+    if(Buffer.byteLength(p)<12) process.exit(1)
+    const salt=c.randomBytes(16).toString("hex")
+    console.log("scrypt-v1:"+salt+":"+c.scryptSync(p,salt,32).toString("hex"))
+  ')
+  [[ "$encoded" =~ ^scrypt-v1:[a-f0-9]{32}:[a-f0-9]{64}$ ]] || return 1
+  printf '%s:%s\n' "$encoded" "$username" > "$cfg/password.new"
+  mv -f "$cfg/password.new" "$cfg/password"
+}
 if [[ ! -e "$cfg/key.pem" && ! -e "$cfg/cert.pem" ]]; then
   kind=DNS
   if [[ "$address" =~ ^[0-9.]+$ ]]; then kind=IP; fi

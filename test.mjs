@@ -11,7 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 new Function(script)
-for (const name of ['list', 'older', 'prefs', 'cards', 'settings', 'finder', 'save'])
+for (const name of ['list', 'older', 'prefs', 'cards', 'settings', 'finder', 'save', 'passwordForm', 'passwordTab'])
   assert.ok(html.includes('id="' + name + '"'), name)
 const source = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8')
 const discover = new Function(
@@ -64,6 +64,8 @@ try {
   }
   assert.equal(JSON.parse(await req('status')).small, 'ready')
   assert.equal((await fetch(url + '/list')).status, 401)
+  assert.equal(JSON.parse(await req('settings')).username, null)
+  await req('account', '{}', 403)
   await req('text', '周末去公园散步', 201, { 'user-agent': 'iPhone Safari/' })
   await req('text', '我叫李晓雨，手机号是13800001234。', 201)
   await req('text', '验证码是 735194', 201)
