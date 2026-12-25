@@ -7,46 +7,85 @@ Sofia Drop 是一个自托管的简易文字与文件暂存工具，通过浏览
 3. 可选用本地微型模型识别并折叠敏感内容，由 [Newmean PII Small](https://huggingface.co/newmean-ai/pii-small/tree/v1.1.0) 提供支持；
 4. 可选用外部 API 识别并折叠敏感内容，在需要时生成摘要。
 
+| 折叠 | 展开 |
+| :---: | :---: |
+| ![默认折叠的消息](docs/folded.png) | ![点击展开后的模拟密钥](docs/expanded.png) |
+
+图中使用的是模拟密钥。
+
 ## 安装
+
+### 1. 获取源码
+
+在服务器上安装 Git 后，执行以下命令。
 
 ```bash
 git clone https://github.com/NightVoyagerA3A0/Sofia-Drop.git
 cd Sofia-Drop
 ```
 
-把 `drop.example.com` 换成你的域名或 IPv4，端口默认 8445（可用 1024 到 65535）。脚本不改防火墙。
+将下文的 `drop.example.com` 换成浏览器实际访问的域名或 IPv4 地址。使用域名时，请先将其解析到服务器。默认端口为 `8445`，可改为 1024 至 65535 之间的空闲端口。脚本不会修改防火墙，请按需允许访问相应的 TCP 端口。
 
-在用 systemd 247 及以上版本和 glibc 的 Linux 上，运行下面这条命令。脚本优先用已有的 Node.js 24 或更高版本。没有的话，在 x86_64 和 arm64 上会下载并校验 Node.js 24.21.0。
+### 2. 选择一种安装方式
+
+首次安装默认生成有效期为 365 天的自签名证书，不自动续期。如已有证书，请在安装前将完整证书链和私钥分别命名为 `cert.pem` 和 `key.pem`，放入对应的配置目录。
+
+#### Linux（systemd）
+
+适用于使用 glibc 和 systemd 247 及以上版本的 Linux，需 root 权限。配置目录为 `/etc/sofia-drop/`。
 
 ```bash
 sudo bash install.sh drop.example.com 8445
+systemctl is-active sofia-drop
 ```
 
-Docker 需 Bash、OpenSSL 1.1.1 以上和支持 `up --wait` 的 Compose v2。
+返回 `active` 表示服务正在运行。启动失败时运行 `sudo journalctl -u sofia-drop -n 50` 查看日志。
+
+脚本依赖 OpenSSL 1.1.1 及以上版本、curl、tar 和 xz，缺失时尝试通过 apt-get 或 dnf 安装。优先使用系统已有的 Node.js 24 或更高版本。若未安装，脚本可在 x86_64 和 arm64 上下载并校验 Node.js 24.21.0。
+
+#### Docker Compose
+
+需要 Bash、OpenSSL 1.1.1 及以上版本、Docker 和支持 `up --wait` 的 Compose v2。配置目录为源码目录下的 `.runtime/`。
 
 ```bash
 bash docker-install.sh drop.example.com 8445
+docker compose ps
 ```
 
-安装时记下终端打印的随机密码和证书指纹。打开 `https://你的地址:8445/`，用户名是 `sofia`。默认用自签名证书，先核对 SHA-256 指纹，确认一致再信任并登录。证书有效期一年，不会自动续期。
+确认 `drop` 服务状态为 `healthy`。启动失败时运行 `docker compose logs --tail 50 drop` 查看日志。
 
-我在隔离环境里试过 Linux 安装，也实际调用过 OpenAI 的决策和摘要接口。Docker 还没跑过，Google 只用模拟返回值测了模型列表和切换逻辑。
+### 3. 首次登录
+
+1. 保存安装终端输出的随机密码和证书 SHA-256 指纹。
+2. 在浏览器中打开 `https://drop.example.com:8445/`，地址和端口与安装命令保持一致。使用自签名证书时，先核对证书指纹，确认一致后再信任。
+3. 使用用户名 `sofia` 和随机密码登录。可在一台设备上发送文字，在另一台设备上登录同一网址，确认消息同步。
+
+默认使用本地模型，无需配置 API Key。
 
 <details>
-<summary>路径、运维、备份和自检</summary>
+<summary>更新与备份</summary>
 
-| | Linux | Docker Compose |
-|---|---|---|
-| 数据 | `/var/lib/sofia-drop` | `storage` 卷 |
-| 证书和密码 | `/etc/sofia-drop` | `.runtime/` |
-| 看日志 | `journalctl -u sofia-drop` | `docker compose logs -f` |
-| 停服务 | `sudo systemctl stop sofia-drop` | `docker compose down` |
+在原源码目录下操作。先停止服务，备份数据和配置，再使用原地址和端口重新安装。
 
-Linux 程序装在 `/opt/sofia-drop`，安装需要 OpenSSL 1.1.1 或更高版本、curl、tar 和 xz。用自己的证书时，在首次安装前把证书链和私钥放进上表的证书目录，文件名分别为 `cert.pem` 和 `key.pem`。
+Linux（systemd）
 
-升级前先停服务，备份数据、证书和密码。Docker 停服不要加 `-v`，它会删除数据卷。拉取新代码后，用原来的地址和端口重新运行安装命令。
+```bash
+sudo systemctl stop sofia-drop
+# 备份 /var/lib/sofia-drop 与 /etc/sofia-drop
+git pull --ff-only
+sudo bash install.sh drop.example.com 8445
+```
 
-在源码目录运行 `node test.mjs` 可以离线自检，使用的是临时数据库。
+Docker Compose
+
+```bash
+docker compose down
+# 备份 Compose storage 卷与 .runtime/ 目录（勿使用 down -v）
+git pull --ff-only
+bash docker-install.sh drop.example.com 8445
+```
+
+Linux 程序安装在 `/opt/sofia-drop`。Docker Compose 的 `down -v` 会删除数据卷，更新时请保留该卷。
 
 </details>
 
@@ -55,19 +94,31 @@ Linux 程序装在 `/opt/sofia-drop`，安装需要 OpenSSL 1.1.1 或更高版�
 
 Sofia Drop 供单用户使用。消息、文件和 API Key 在服务器上以明文保存，折叠仅影响页面显示。
 
-单个文件默认最多 300 MiB，所有文件合计 1024 MiB。上传时要先留出 1536 MiB 磁盘空间，不够就拒绝写入。新文件写完才清理超额的旧文件。这几个数都可以在设置里改。
+单个文件默认最多 300 MiB，所有文件合计 1024 MiB。上传时要先留出 1536 MiB 磁盘空间，空间不足时拒绝上传。新文件写完才清理超额的旧文件。这几个数都可以在设置里改。
 
 搜索能找到普通消息、可见文件名、摘要和来源。折叠的原文和附件正文搜不到。
 
-默认在自己的服务器上用 Newmean PII Small 识别个人信息，不用填 Key。它能认出一些姓名和手机号，但一句话是不是商业秘密，它未必看得出来。两种模式都会先用规则拦截部分密钥和验证码。
+默认在自己的服务器上用 Newmean PII Small 识别个人信息，不用填 Key。本地模型主要识别姓名、手机号等个人信息，可能漏掉仅凭上下文才能判断的敏感内容。两种模式都会先用规则拦截部分密钥和验证码。
 
 选云端后，服务商会收到待判断的文字或文件名，不会收到附件正文和历史对话。不要把敏感内容发给免费服务。切换模式只影响新消息和手动重试的消息。
 
 决策模型负责判断是否折叠、是否适合摘要。摘要模型可以单独关掉。填好服务商、带版本号的 HTTPS 地址和 API Key，获取模型列表，再选择模型、测试并保存。测试会实际调用接口。
 
-OpenAI 用 `/v1/models`、`/v1/decisions` 和 `/v1/responses`。Google 用 `/v1beta/models`、`/v1beta/decisions` 和 `generateContent`。只有 Chat Completions 的网关用不了。
+OpenAI 用 `/v1/models`、`/v1/decisions` 和 `/v1/responses`。Google 用 `/v1beta/models`、`/v1beta/decisions` 和 `generateContent`。不支持仅提供 Chat Completions 的网关。
 
 </details>
+
+## 测试情况
+
+Linux 安装已在隔离环境验证，Docker Compose 尚未实际启动验证。OpenAI 决策和摘要接口均已实测，Google 模型列表和服务商切换使用模拟数据测试。
+
+在已安装 Node.js 24 或更高版本的环境中，可在源码目录执行 `node test.mjs` 进行离线自检。
+
+## 后续可能增加的功能
+
+1. 按保留时间清理文件，允许设置文件的有效期；
+2. 发送前手动指定某条消息始终折叠，不提交给外部 API；
+3. 为折叠的消息填写自定义摘要，便于日后查找。
 
 ## 许可和第三方来源
 
