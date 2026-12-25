@@ -696,10 +696,11 @@ server.on('request', async (q, r) => {
     if (q.method === 'GET' && u.pathname === '/settings') return json(settings())
     if (q.method === 'POST' && u.pathname === '/account') {
       if (proxy) return end(403)
-      const { current, next, confirm, username: name } = await jsonBody(q)
+      const { current, next, confirm, username: name, confirmUsername } = await jsonBody(q)
       if (typeof current !== 'string' || !timingSafeEqual(digest(basic(current)), required)) return end(400, '当前密码不正确')
       if (typeof name !== 'string' || !/^[a-zA-Z0-9_.-]{1,64}$/.test(name))
         return end(400, '用户名限 1 至 64 位，可用英文字母、数字、点、下划线和短横线')
+      if (name !== username && name !== confirmUsername) return end(400, '两次输入的用户名不一致')
       if (next === '' && confirm === '' && name === username) return end(400, '请修改用户名或填写新密码')
       if (typeof next !== 'string' || (next && ([...next].length < 12 || [...next].length > 128 ||
           next !== next.trim() || /[\x00-\x1f\x7f]/.test(next))))

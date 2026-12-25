@@ -933,6 +933,7 @@
       </section>
       <form id="passwordForm" hidden method="post">
         <label class="field">用户名<input id="username" autocomplete="username" maxlength="64" required /></label>
+        <label class="field" id="confirmUsernameField" hidden>确认用户名<input id="confirmUsername" autocomplete="off" maxlength="64" /></label>
         <label class="field">当前密码<input type="password" id="currentPassword" autocomplete="current-password" required /></label>
         <label class="field">新密码<input type="password" id="newPassword" autocomplete="new-password" placeholder="12 至 128 个字符，留空不修改" /></label>
         <label class="field">确认新密码<input type="password" id="confirmPassword" autocomplete="new-password" /></label>
@@ -1157,7 +1158,10 @@
       const password = section === 'account'
       $('#passwordForm').hidden = !password
       if (!password) $('#passwordForm').reset()
-      else $('#username').value = config.username
+      else {
+        $('#username').value = config.username
+        syncUsername()
+      }
       $('#passwordTab').setAttribute('aria-pressed', String(password))
       $('#save').textContent = password ? '保存更改' : '保存设置'
       $('#error').textContent = ''
@@ -1388,9 +1392,24 @@
       $('#cards').replaceChildren()
       $('#passwordForm').reset()
     }
+    function syncUsername() {
+      const changed = $('#username').value !== config.username
+      $('#confirmUsernameField').hidden = !changed
+      $('#confirmUsername').required = changed
+      if (!changed) $('#confirmUsername').value = ''
+    }
+    $('#username').oninput = syncUsername
     $('#passwordForm').onsubmit = async (event) => {
       event.preventDefault()
       if ($('#save').disabled) return
+      syncUsername()
+      const username = $('#username').value
+      const confirmUsername = $('#confirmUsername').value
+      if (username !== config.username && username !== confirmUsername) {
+        $('#error').textContent = '两次输入的用户名不一致'
+        $('#confirmUsername').select()
+        return
+      }
       const current = $('#currentPassword').value
       const next = $('#newPassword').value
       const confirm = $('#confirmPassword').value
@@ -1401,7 +1420,7 @@
       }
       $('#save').disabled = true
       try {
-        await post('account', { username: $('#username').value, current, next, confirm })
+        await post('account', { username, confirmUsername, current, next, confirm })
         prefs.close()
         alert('账户已更新，请重新登录。')
         location.reload()

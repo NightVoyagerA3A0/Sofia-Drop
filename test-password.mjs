@@ -55,7 +55,7 @@ async function stop() {
   }
 }
 try {
-  const hash = setup(['bad name', 'demo', '', 'short', original, 'mismatch', original, original, ''].join('\n'))
+  const hash = setup(['bad name', 'wrong', 'demo', 'demo', 'demo', '', 'short', original, 'mismatch', original, original, ''].join('\n'))
   assert.match(hash, /^scrypt-v1:[a-f0-9]{32}:[a-f0-9]{64}:demo$/)
   assert.equal(setup(''), hash)
   await start()
@@ -74,8 +74,11 @@ try {
   await start()
   assert.equal((await call('/settings', original)).status, 401)
   assert.equal((await call('/settings', next)).status, 200)
-  const rename = { username: 'second', current: next, next: '', confirm: '' }
+  const rename = { username: 'second', confirmUsername: 'second', current: next, next: '', confirm: '' }
   assert.equal((await call('/account', next, { ...rename, current: 'wrong' })).status, 400)
+  for (const confirmUsername of [undefined, '', 'Second']) {
+    assert.equal((await call('/account', next, { ...rename, confirmUsername })).status, 400)
+  }
   assert.equal((await call('/account', next, rename)).status, 200)
   assert.equal((await call('/settings', next)).status, 401)
   assert.equal((await call('/settings', next, undefined, 'second')).status, 200)
@@ -91,7 +94,7 @@ try {
   assert.equal((await call('/settings', original, undefined, 'sofia')).status, 200)
   await stop()
   rmSync(file)
-  assert.match(setup(['', original, original, ''].join('\n')), /:sofia$/)
+  assert.match(setup(['', '', original, original, ''].join('\n')), /:sofia$/)
   console.log('PASS: installer, HTTPS login, password change, persistence and migration')
 } finally {
   await stop()
