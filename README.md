@@ -63,48 +63,74 @@ docker compose ps
 默认使用本地模型，无需配置 API Key。
 
 <details>
-<summary>更新与备份</summary>
+<summary>备份与更新</summary>
 
-在原源码目录下操作。先停止服务，备份数据和配置，再使用原地址和端口重新安装。
+在原安装目录中执行与部署方式对应的命令。下例将数据和配置分别备份到当前用户主目录下新建的 `sofia-backup.*` 目录。请将 `drop.example.com 8445` 换成安装时使用的地址和端口。
 
-Linux（systemd）
-
-```bash
-sudo systemctl stop sofia-drop
-# 备份 /var/lib/sofia-drop 与 /etc/sofia-drop
-git pull --ff-only
-sudo bash install.sh drop.example.com 8445
-```
-
-Docker Compose
+#### Linux（systemd）
 
 ```bash
-docker compose down
-# 备份 Compose storage 卷与 .runtime/ 目录（勿使用 down -v）
-git pull --ff-only
-bash docker-install.sh drop.example.com 8445
+(
+  set -e
+  backup=$(mktemp -d "$HOME/sofia-backup.XXXXXXXX")
+  echo "$backup"
+  sudo systemctl stop sofia-drop
+  sudo tar -C /var/lib/sofia-drop -czf "$backup/data.tar.gz" .
+  sudo tar -C /etc/sofia-drop -czf "$backup/config.tar.gz" .
+  git pull --ff-only
+  sudo bash install.sh drop.example.com 8445
+)
 ```
 
-Linux 程序安装在 `/opt/sofia-drop`。Docker Compose 的 `down -v` 会删除数据卷，更新时请保留该卷。
+#### Docker Compose
+
+```bash
+(
+  set -e
+  backup=$(mktemp -d "$HOME/sofia-backup.XXXXXXXX")
+  echo "$backup"
+  docker compose stop drop
+  docker compose run --rm --no-deps -T --entrypoint tar drop -C /data -czf - . > "$backup/data.tar.gz"
+  tar -czf "$backup/config.tar.gz" .runtime
+  git pull --ff-only
+  bash docker-install.sh drop.example.com 8445
+)
+```
+
+备份失败时，脚本会中止更新。可用 `sudo systemctl start sofia-drop` 或 `docker compose start drop` 重新启动原服务。
 
 </details>
 
 <details>
-<summary>默认值与隐私配置</summary>
+<summary>文件存储与隐私设置</summary>
 
-Sofia Drop 供单用户使用。消息、文件和 API Key 在服务器上以明文保存，折叠仅影响页面显示。
+#### 文件存储
 
-单个文件默认最多 300 MiB，所有文件合计 1024 MiB。上传时要先留出 1536 MiB 磁盘空间，空间不足时拒绝上传。新文件写完才清理超额的旧文件。这几个数都可以在设置里改。
+在「设置 → 文件存储」中可调整以下三项参数。
 
-搜索能找到普通消息、可见文件名、摘要和来源。折叠的原文和附件正文搜不到。
+| 参数 | 默认值 | 用途 |
+| --- | ---: | --- |
+| 单文件上限 | 300 MiB | 限制单个上传文件的大小 |
+| 文件总容量 | 1024 MiB | 超出后，从最早上传的文件开始清理，保留纯文字消息 |
+| 磁盘预留 | 1536 MiB | 若写入新文件后剩余空间低于此值，则拒绝上传 |
 
-默认在自己的服务器上用 Newmean PII Small 识别个人信息，不用填 Key。本地模型主要识别姓名、手机号等个人信息，可能漏掉仅凭上下文才能判断的敏感内容。两种模式都会先用规则拦截部分密钥和验证码。
+系统先检查磁盘空间，待新文件保存成功后再清理旧文件。
 
-选云端后，服务商会收到待判断的文字或文件名，不会收到附件正文和历史对话。不要把敏感内容发给免费服务。切换模式只影响新消息和手动重试的消息。
+#### 隐私判断
 
-决策模型负责判断是否折叠、是否适合摘要。摘要模型可以单独关掉。填好服务商、带版本号的 HTTPS 地址和 API Key，获取模型列表，再选择模型、测试并保存。测试会实际调用接口。
+默认在服务器上运行 Newmean PII Small，无需 API Key。模型主要识别姓名、电话等个人信息，可能无法识别仅凭上下文才能判断的敏感内容。
 
-OpenAI 用 `/v1/models`、`/v1/decisions` 和 `/v1/responses`。Google 用 `/v1beta/models`、`/v1beta/decisions` 和 `generateContent`。不支持仅提供 Chat Completions 的网关。
+如需自动生成摘要，在「设置 → 隐私判断」中选择「云端」。决策模型判断消息是否需要折叠、是否适合生成摘要。摘要模型可单独关闭。
+
+为每个启用的模型选择服务商，填写 API 地址和密钥，点击「获取模型」。选定模型后，点击「测试连接」，确认可用后保存。切换模式不会重新处理历史消息。
+
+云端服务会收到待判断的文字或文件名，不会收到附件正文或历史消息。两种模式都会先在本地检查常见的密钥和验证码。
+
+#### 折叠与搜索
+
+搜索范围包括普通消息、可见文件名、摘要和发送来源。折叠的原文和附件正文不参与搜索。
+
+折叠仅影响页面显示。登录后仍可展开原文。消息、文件和 API Key 均以明文保存在服务器上，备份也包含这些内容。
 
 </details>
 
