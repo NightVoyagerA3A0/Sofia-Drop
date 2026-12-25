@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Shared setup for both installers. Caller supplies cfg, address, port.
+set -euo pipefail
+umask 077
+if [[ ! "$address" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ || ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port < 1024 || port > 65535 )); then
+  echo "请输入 IPv4 或域名及 1024 至 65535 之间的端口。" >&2; exit 2
+fi
+command -v openssl >/dev/null || { echo "需要 OpenSSL 1.1.1 或更新版本"; exit 1; }
+mkdir -p "$cfg"
+chmod 700 "$cfg"
+if [[ -f "$cfg/address" ]] && [[ "$(cat "$cfg/address")" != "$address" ]]; then
+  echo "已有其他地址的配置，停止以免覆盖证书。"; exit 1
+fi
+printf '%s\n' "$address" > "$cfg/address"
+if [[ ! -s "$cfg/password" ]]; then
+  openssl rand -hex 18 > "$cfg/password"
+  echo '首次登录用户 sofia，请保存以下随机密码'
+  cat "$cfg/password"
+fi
+if [[ ! -e "$cfg/key.pem" && ! -e "$cfg/cert.pem" ]]; then
+  kind=DNS
+  if [[ "$address" =~ ^[0-9.]+$ ]]; then kind=IP; fi
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 -days 365 \
+    -subj "/CN=Sofia Drop" -addext "subjectAltName=$kind:$address" \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+    -keyout "$cfg/key.pem.new" -out "$cfg/cert.pem.new"
+  mv "$cfg/key.pem.new" "$cfg/key.pem"
+  mv "$cfg/cert.pem.new" "$cfg/cert.pem"
+fi
+test -s "$cfg/key.pem" && test -s "$cfg/cert.pem"
+openssl x509 -in "$cfg/cert.pem" -noout -fingerprint -sha256 -enddate -checkend 0
+echo "https://$address:$port/  请先核对证书指纹，再输入密码。"

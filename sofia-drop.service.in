@@ -1,0 +1,23 @@
+[Unit]
+Description=Sofia Drop
+After=network.target
+[Service]
+DynamicUser=yes
+StateDirectory=sofia-drop
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/sofia-drop
+LoadCredential=password:/etc/sofia-drop/password
+LoadCredential=cert.pem:/etc/sofia-drop/cert.pem
+LoadCredential=key.pem:/etc/sofia-drop/key.pem
+Environment=CONFIG_DIR=%d
+Environment=PORT=@PORT@
+ExecStart=@NODE@ /opt/sofia-drop/server.mjs
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

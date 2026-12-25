@@ -1,0 +1,10 @@
+**
+!model/
+!model/**
+!vendor/
+!vendor/**
+!server.mjs
+!test.mjs
+!detect.mjs
+!index.html
+!LICENSE

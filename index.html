@@ -1,0 +1,1601 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+  /><title>Sofia · 文件中转</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f8faf9;
+      color: #263a35;
+      font:
+        16px Inter,
+        system-ui,
+        'Microsoft YaHei',
+        sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    header,
+    form {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    header {
+      padding: 14px 5%;
+      border-bottom: 1px solid #e4ebe6;
+      background: white;
+    }
+    b,
+    button {
+      background: #247565;
+      color: white;
+      border-radius: 13px;
+      border: 0;
+      padding: 10px 14px;
+      font-size: 18px;
+    }
+    small,
+    time,
+    #note {
+      color: #667d74;
+      font-size: 12px;
+    }
+    main {
+      overflow: auto;
+      flex: 1;
+      padding: 18px max(4%, (100% - 800px)/2);
+    }
+    article {
+      display: flex;
+      align-items: flex-end;
+      flex-direction: column;
+      margin: 12px 0 20px;
+      gap: 5px;
+    }
+    p,
+    a {
+      padding: 12px 16px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #e1f1e9;
+      border-radius: 18px 18px 4px 18px;
+      max-width: 92%;
+      margin: 0;
+      line-height: 1.6;
+      color: inherit;
+    }
+    a {
+      background: white;
+      border: 1px solid #dbe8e2;
+      text-decoration: none;
+      color: #186756;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    #plus,
+    #older {
+      background: transparent;
+      color: #247565;
+    }
+    #older {
+      font-size: 14px;
+    }
+    footer {
+      width: min(94%, 800px);
+      margin: 0 auto;
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    form {
+      background: white;
+      border: 1px solid #dae6df;
+      padding: 8px;
+      border-radius: 24px;
+      box-shadow: 0 4px 20px #23453709;
+      gap: 4px;
+    }
+    textarea {
+      font: inherit;
+      resize: none;
+      border: none;
+      outline: 0;
+      flex: 1;
+      min-width: 0;
+      max-height: 26vh;
+    }
+    #note {
+      text-align: center;
+      padding: 7px;
+    }
+    #empty {
+      text-align: center;
+      margin-top: 22vh;
+      color: #758780;
+    }
+
+    #monitor {
+      position: relative;
+      z-index: 2;
+      padding: 0 max(16px, (100% - 800px)/2);
+      height: 62px;
+      flex: none;
+      gap: 10px;
+      background: #fff;
+      border-bottom: 1px solid #e5ede9;
+    }
+    #monitor strong {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    #monitor svg,
+    .fold svg {
+      flex: none;
+      color: #247565;
+    }
+    #link {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: #54736a;
+      white-space: nowrap;
+    }
+    #link:before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      background: #36a57d;
+      border-radius: 50%;
+    }
+    #monitor.warn #link,
+    #space.low,
+    #meter.low {
+      color: #a04b29;
+    }
+    #monitor.warn #link:before {
+      background: #d78440;
+    }
+    #monitor details {
+      margin-left: auto;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 42px;
+      color: #536b63;
+    }
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary:after,
+    .fold:after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(45deg);
+      margin: -3px 3px 0;
+      transition: transform 0.18s;
+    }
+    details[open] summary:after,
+    .fold[aria-expanded='true']:after {
+      transform: rotate(225deg);
+      margin-top: 4px;
+    }
+    #space {
+      position: absolute;
+      right: max(12px, (100% - 800px)/2);
+      top: 54px;
+      display: grid;
+      gap: 12px;
+      min-width: 215px;
+      padding: 17px;
+      border: 1px solid #dfe9e3;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 10px 28px #183d3014;
+    }
+    #space span {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    #space em {
+      font-style: normal;
+      color: #637970;
+    }
+    .fold {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: #fff;
+      border: 1px solid #dce8e1;
+      border-radius: 16px;
+      padding: 13px 16px;
+      font-size: 15px;
+      color: #35564c;
+      max-width: 96%;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .fold:hover,
+    .fold[aria-expanded='true'] {
+      background: #edf6f1;
+      border-color: #bfd8ce;
+    }
+    .fold:after {
+      flex: none;
+      margin-left: 10px;
+    }
+    .fold + p:not([hidden]) {
+      animation: unfold 0.16s ease-out;
+    }
+    @keyframes unfold {
+      from {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fold + p:not([hidden]) {
+        animation: none;
+      }
+    }
+    @media (max-width: 390px) {
+      #monitor {
+        gap: 7px;
+        padding: 0 12px;
+      }
+      #monitor strong {
+        font-size: 15px;
+      }
+      #monitor details {
+        font-size: 12px;
+      }
+    }
+    @media (max-width: 335px) {
+      #monitor > svg {
+        display: none;
+      }
+    }
+    #note {
+      overflow-wrap: anywhere;
+    }
+    progress {
+      width: 100%;
+      height: 6px;
+      accent-color: #247565;
+    }
+    .actions {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .actions button,
+    .actions a {
+      font-size: 13px;
+      color: #247565;
+      background: transparent;
+      border: none;
+      padding: 6px 9px;
+      min-height: 32px;
+    }
+    .actions button:last-child {
+      color: #a34d46;
+    }
+    .actions button:hover,
+    .actions a:hover {
+      background: #e6f0ec;
+    }
+    time {
+      max-width: 100%;
+      line-height: 1.6;
+      text-align: right;
+      text-wrap: balance;
+    }
+    #monitor > button,
+    #finder button,
+    #dismiss {
+      display: grid;
+      place-items: center;
+      background: none;
+      color: #247565;
+      padding: 6px;
+      font-size: 14px;
+      min-height: 36px;
+    }
+    #monitor > button:hover,
+    #dismiss:hover {
+      background: #edf6f1;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #finder,
+    .heading,
+    dialog label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #finder {
+      width: min(92%, 800px);
+      margin: 10px auto 0;
+    }
+    #finder input {
+      flex: 1;
+      min-width: 0;
+    }
+    dialog {
+      max-width: min(94%, 400px);
+      width: 100%;
+      padding: 20px 24px 24px;
+      border: 1px solid #e4ebe6;
+      border-radius: 20px;
+      color: #263a35;
+      max-height: 90dvh;
+      overflow: auto;
+    }
+    dialog::backdrop {
+      background: #142f294d;
+    }
+    dialog label {
+      font-size: 14px;
+      margin: 10px 0;
+    }
+    dialog h3 {
+      font-size: 13px;
+      margin: 18px 0 12px;
+      color: #247565;
+      border-top: 1px solid #e4ebe6;
+      padding-top: 14px;
+    }
+    #dismiss {
+      font-size: 23px;
+    }
+    input,
+    select {
+      font: inherit;
+      background: white;
+      color: inherit;
+      padding: 9px;
+      border-radius: 10px;
+      border: 1px solid #c9d9d2;
+      accent-color: #247565;
+    }
+    input[type='number'] {
+      width: 97px;
+    }
+    #key,
+    #save {
+      width: 100%;
+      margin-top: 12px;
+      font-size: 15px;
+    }
+    #small {
+      font-size: 13px;
+      color: #247565;
+    }
+    #error {
+      color: #ac462c;
+      font-size: 13px;
+      padding-top: 8px;
+    }
+    @media (max-width: 485px) {
+      #monitor {
+        gap: 4px;
+        padding: 0 10px;
+      }
+      #monitor > svg {
+        display: none;
+      }
+      #monitor summary {
+        font-size: 11px;
+        gap: 3px;
+      }
+      #monitor strong {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 365px) {
+      #link {
+        font-size: 0;
+        gap: 0;
+      }
+      #monitor > button {
+        padding: 4px;
+      }
+    }
+    #prefs {
+      margin: auto;
+      width: min(742px, 95vw);
+      max-width: none;
+      max-height: 94dvh;
+      overflow: hidden;
+      padding: 0;
+      display: none;
+      border: 0;
+      border-radius: 21px;
+      color: #203b34;
+      box-shadow: 0 22px 80px #152f2933;
+      font-size: 14px;
+    }
+    #prefs[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    #prefs::backdrop {
+      background: #122e274f;
+      backdrop-filter: blur(3px);
+    }
+    #prefs .heading {
+      padding: 18px 24px 6px;
+      font-size: 20px;
+    }
+    #prefs button {
+      font: inherit;
+      background: none;
+      color: #53665f;
+      padding: 8px 13px;
+      border-radius: 9px;
+    }
+    #prefs #dismiss {
+      font-size: 24px;
+      min-height: 32px;
+      padding: 0 6px;
+    }
+    #tabs {
+      display: flex;
+      gap: 22px;
+      padding: 0 24px;
+      border-bottom: 1px solid #e5ece8;
+    }
+    #tabs button {
+      padding: 10px 0;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+    }
+    #tabs button[aria-pressed='true'] {
+      color: #156c57;
+      border-color: #177661;
+      font-weight: 600;
+    }
+    .sheet {
+      padding: 18px 24px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      min-height: 0;
+    }
+    .route,
+    .modelhead,
+    .testrow,
+    .bottom {
+      display: flex;
+      gap: 9px;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .switch {
+      border-radius: 11px;
+      padding: 3px;
+      background: #eef3f0;
+      display: flex;
+    }
+    #prefs .switch button {
+      padding: 6px 20px;
+      font-size: 13px;
+    }
+    #prefs .switch [aria-pressed='true'] {
+      color: #11614f;
+      background: white;
+      box-shadow: 0 1px 4px #1835281c;
+      font-weight: 600;
+    }
+    #cards {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    #cards section,
+    #ondevice {
+      padding: 17px;
+      border: 1px solid #dde8e2;
+      border-radius: 15px;
+      background: #fbfdfc;
+      min-width: 0;
+    }
+    #ondevice {
+      margin-top: 16px;
+      line-height: 1.7;
+    }
+    #ondevice a {
+      display: inline-block;
+      font-size: 13px;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: #156c57;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .modelhead strong {
+      font-size: 16px;
+    }
+    #prefs small,
+    .muted,
+    .testrow output {
+      font-size: 12px;
+      color: #62766e;
+      line-height: 1.6;
+    }
+    .muted {
+      margin: 5px 0 10px;
+    }
+    #small,
+    .testrow output.good {
+      color: #177566;
+    }
+    #prefs label {
+      margin: 0;
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #prefs .field {
+      margin: 12px 0 0;
+    }
+    #prefs .field input,
+    #prefs select,
+    #prefs .pair input {
+      min-width: 0;
+      width: 100%;
+      padding: 9px 10px;
+      background: white;
+      border: 1px solid #cedbd5;
+      border-radius: 9px;
+      color: #19362e;
+      font: inherit;
+      outline: none;
+    }
+    #prefs input:focus,
+    #prefs select:focus {
+      border-color: #328774;
+      box-shadow: 0 0 0 3px #297b6614;
+    }
+    #prefs .field input,
+    #prefs select {
+      margin-top: 5px;
+    }
+    #prefs input:disabled {
+      background: #edf2ef;
+      color: #75817b;
+    }
+    #prefs input[type='checkbox'] {
+      accent-color: #19705d;
+      vertical-align: middle;
+    }
+    #prefs .testrow {
+      margin-top: 14px;
+    }
+    #prefs .testrow button {
+      flex: none;
+      font-size: 13px;
+      color: #11614f;
+      border: 1px solid #cedbd5;
+      background: white;
+    }
+    #prefs button:hover {
+      background: #f0f5f2;
+    }
+    #prefs .pair {
+      display: grid;
+      grid-template-columns: 1fr 105px 32px;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .pair span {
+      color: #637970;
+    }
+    #prefs .bottom {
+      padding: 14px 24px;
+      border-top: 1px solid #e4ebe6;
+    }
+    #prefs #save {
+      padding: 10px 20px;
+      width: auto;
+      margin: 0;
+      background: #1e725f;
+      color: white;
+      white-space: nowrap;
+    }
+    #prefs #cancel {
+      white-space: nowrap;
+    }
+    #prefs #error {
+      margin-right: auto;
+      padding: 0;
+      font-size: 12px;
+      color: #a94430;
+    }
+    #prefs output.bad {
+      color: #a94430;
+    }
+    @media (max-width: 660px) {
+      #cards {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .sheet {
+        padding: 14px;
+      }
+      #prefs .heading,
+      #prefs .bottom,
+      #tabs {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      #prefs .field input,
+      #prefs select,
+      #prefs .pair input {
+        font-size: 16px;
+      }
+      #prefs {
+        max-height: 95dvh;
+      }
+      #prefs .bottom {
+        padding-block: 10px;
+      }
+    }
+
+    #prefs.compact {
+      width: min(458px, 95vw);
+    }
+    #prefs .sheet {
+      padding-block: 20px;
+    }
+    #ondevice {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 0 0;
+      border: none;
+      border-top: 1px solid #e6eee9;
+      border-radius: 0;
+      background: transparent;
+    }
+    #ondevice a {
+      background: #eaf4ef;
+      border-radius: 7px;
+      text-decoration: none;
+      font-weight: 500;
+      padding: 4px 10px;
+    }
+    #cards {
+      gap: 0;
+      padding-top: 19px;
+      border-top: 1px solid #e6ede9;
+    }
+    #cards section {
+      padding: 0 22px 0 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+    }
+    #cards #summary {
+      padding: 0 0 0 22px;
+      border-left: 1px solid #e6ede9;
+    }
+    #prefs .modelhead {
+      min-height: 29px;
+    }
+    #prefs .modelhead strong {
+      font-size: 15px;
+      letter-spacing: 0.02em;
+    }
+    #prefs .field {
+      font-size: 13px;
+      color: #4f675f;
+      margin-top: 13px;
+    }
+    #prefs .field input,
+    #prefs select {
+      color: #1e352f;
+      font-size: 14px;
+      line-height: 20px;
+      padding: 9px 11px;
+      background: #f5f8f7;
+      border-color: #edf2ef;
+    }
+    #prefs .field input:focus,
+    #prefs select:focus {
+      background: white;
+      border-color: #50997f;
+    }
+    #prefs .pair {
+      grid-template-columns: 1fr 134px;
+      position: relative;
+      margin: 0;
+      padding: 13px 0;
+      font-size: 14px;
+    }
+    #prefs .pair span {
+      position: absolute;
+      right: 12px;
+      pointer-events: none;
+      font-size: 12px;
+    }
+    #prefs .pair input {
+      padding-right: 44px;
+      text-align: right;
+      appearance: textfield;
+      font-variant-numeric: tabular-nums;
+    }
+    #prefs input::-webkit-inner-spin-button {
+      appearance: none;
+    }
+    #prefs #startat {
+      border-top: 1px solid #e6ede9;
+      margin-top: 18px;
+      padding: 16px 0 0;
+    }
+    #prefs .testrow button {
+      padding: 6px 0;
+      border: 0;
+      color: #177561;
+      font-weight: 600;
+    }
+    #prefs .testrow button:hover {
+      text-decoration: underline;
+    }
+    #prefs #summarize {
+      appearance: none;
+      width: 30px;
+      height: 18px;
+      background: #c0cac6;
+      border: 0;
+      border-radius: 16px;
+      position: relative;
+      cursor: pointer;
+      margin: 0 5px 1px 0;
+      padding: 0;
+    }
+    #prefs #summarize:before {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: white;
+    }
+    #prefs #summarize:checked {
+      background: #227661;
+    }
+    #prefs #summarize:checked:before {
+      left: 15px;
+    }
+    @media (max-width: 660px) {
+      #cards {
+        gap: 16px;
+      }
+      #cards section {
+        padding: 0;
+      }
+      #cards #summary {
+        padding: 16px 0 0;
+        border-left: 0;
+        border-top: 1px solid #e6ede9;
+      }
+      #prefs .field input,
+      #prefs select {
+        font-size: 16px;
+      }
+    }
+    #prefs .testrow button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    #prefs .testrow output {
+      margin-left: auto;
+    }
+    #prefs .testrow {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 8px 15px;
+    }
+  </style>
+  <header id="monitor">
+    <svg
+      width="25"
+      height="25"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.9"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 8h17l-5-5M21 16H4l5 5" /></svg
+    ><strong>文件中转</strong><span id="link" role="status">连接中</span>
+    <details>
+      <summary aria-label="查看存储详情"><span id="meter">存储</span></summary>
+      <div id="space">读取中…</div>
+    </details>
+    <button id="find" aria-label="搜索" title="搜索">
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+      >
+        <circle cx="10" cy="10" r="7" />
+        <path d="m15 15 6 6" />
+      </svg></button
+    ><button id="settings" aria-label="设置" title="设置">
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+      >
+        <path d="M3 7h5m5 0h8M3 17h9m5 0h4" />
+        <circle cx="10.5" cy="7" r="2.5" />
+        <circle cx="14.5" cy="17" r="2.5" />
+      </svg>
+    </button>
+  </header>
+  <div id="finder" hidden>
+    <input type="search" maxlength="160" placeholder="搜索" aria-label="关键词" /><button id="closeFind">
+      取消
+    </button>
+  </div>
+  <dialog id="prefs" aria-labelledby="label">
+    <div class="heading">
+      <strong id="label">设置</strong><button id="dismiss" aria-label="关闭">×</button>
+    </div>
+    <nav id="tabs">
+      <button id="aiTab" aria-pressed="true">隐私判断</button
+      ><button id="diskTab" aria-pressed="false">文件存储</button>
+    </nav>
+    <div class="sheet">
+      <section id="ai">
+        <div class="route">
+          <strong>判断方式</strong>
+          <div class="switch">
+            <button id="local" aria-pressed="true">本地</button
+            ><button id="cloud" aria-pressed="false">云端</button>
+          </div>
+        </div>
+        <div id="ondevice">
+          <span>本地模型</span
+          ><a
+            href="https://huggingface.co/newmean-ai/pii-small/tree/v1.1.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="模型来源 · Hugging Face"
+            >Newmean PII Small ↗</a
+          >
+        </div>
+        <div id="remote">
+          <div id="cards"></div>
+          <label id="startat" class="pair"
+            >摘要阈值<input type="number" id="threshold" min="50" max="32000" required /><span
+              >字</span
+            ></label
+          >
+        </div>
+      </section>
+      <section id="disk" hidden>
+        <label class="pair"
+          >文件总容量<input type="number" id="capacity" min="1" max="1048576" required /><span
+            >MiB</span
+          ></label
+        >
+        <label class="pair"
+          >单文件上限<input type="number" id="single" min="1" max="300" required /><span
+            >MiB</span
+          ></label
+        >
+        <label class="pair"
+          >磁盘预留<input type="number" id="reserve" min="128" max="1048576" required /><span
+            >MiB</span
+          ></label
+        >
+      </section>
+    </div>
+    <div class="bottom">
+      <output id="error" role="alert"></output><button id="cancel">取消</button
+      ><button id="save">保存设置</button>
+    </div>
+  </dialog>
+  <main><button id="older" hidden>查看更早消息</button><div id="list"></div></main>
+  <footer>
+    <progress hidden max="100"></progress>
+    <div id="note" role="status"></div>
+    <form>
+      <input type="file" multiple hidden /><button id="plus" type="button" aria-label="上传文件">
+        ＋</button
+      ><textarea rows="1" placeholder="说点什么…" aria-label="消息"></textarea
+      ><button aria-label="发送">↑</button>
+    </form>
+  </footer>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      main = $('main'),
+      box = $('textarea'),
+      pick = $('input'),
+      note = $('#note'),
+      list = $('#list'),
+      older = $('#older')
+    const ipad = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? '1' : '0'
+    let rows = [],
+      busy = false,
+      loading = false,
+      historyOpen = false
+    const panel = $('details')
+    document.addEventListener('click', (e) => {
+      if (!panel.contains(e.target)) panel.open = false
+    })
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !prefs.open) {
+        panel.open = false
+        if (!finder.hidden) find(false)
+        draw()
+      }
+    })
+    function draw() {
+      list.replaceChildren()
+      if (!rows.length) {
+        let d = document.createElement('div')
+        d.id = 'empty'
+        d.textContent = query.value.trim() ? '没有匹配的记录' : '暂无消息'
+        list.append(d)
+      }
+      for (const x of rows) {
+        const el = document.createElement('article'),
+          t = document.createElement('time'),
+          m = document.createElement(x.mode === 'plain' ? 'p' : 'button'),
+          actions = document.createElement('div')
+        actions.className = 'actions'
+        t.dateTime = new Date(x.t).toISOString()
+        t.textContent =
+          new Date(x.t).toLocaleString('zh-CN', { hour12: false }) + ' · ' + (x.source || '来源未知')
+        const text = x.attachment ? '文件' : '消息'
+        m.textContent =
+          {
+            pending: '正在整理…',
+            error: '已折叠的' + text,
+            hidden: '已折叠的' + text,
+            masked: x.body,
+            summary: x.body,
+            plain: x.body,
+          }[x.mode] || '已折叠的' + text
+        if (x.attachment) m.textContent += ' · ' + size(x.size)
+        const original = document.createElement('p')
+        original.hidden = true
+        function button(label, fn) {
+          const b = document.createElement('button')
+          b.textContent = label
+          actions.append(b)
+          b.onclick = async () => {
+            b.disabled = true
+            try {
+              await fn(b)
+            } catch {
+              note.textContent = '操作失败，请刷新重试'
+            } finally {
+              b.disabled = false
+            }
+          }
+        }
+        async function action(op) {
+          const r = await fetch('/' + op + '/' + x.id, {
+            method: 'POST',
+            headers: { 'X-Sofia': '1', 'X-iPad': ipad },
+          })
+          if (!r.ok) throw Error()
+          return r.text()
+        }
+        if (x.mode !== 'plain') {
+          m.className = 'fold'
+          original.id = 'original-' + x.id
+          m.setAttribute('aria-controls', original.id)
+          m.setAttribute('aria-expanded', 'false')
+          m.onclick = async () => {
+            if (!original.hidden) {
+              original.replaceChildren()
+              original.hidden = true
+              m.setAttribute('aria-expanded', 'false')
+              return
+            }
+            m.disabled = true
+            try {
+              const v = await action('reveal')
+              if (document.hidden || !el.isConnected) return
+              original.textContent = v
+              original.hidden = false
+              m.setAttribute('aria-expanded', 'true')
+            } catch {
+              note.textContent = '展开失败，请重试'
+            } finally {
+              m.disabled = false
+            }
+          }
+        }
+        el.dataset.row = x.id
+        if (query.value.trim())
+          button('定位', async () => {
+            const n = ++token
+            loading = false
+            const res = await fetch('/search', {
+              method: 'POST',
+              headers: { 'X-Sofia': '1' },
+              body: JSON.stringify({ anchor: x.id }),
+            })
+            if (!res.ok) throw Error()
+            const data = await res.json()
+            if (n !== token) return
+            rows = data
+            query.value = ''
+            $('#closeFind').textContent = '回到最新'
+            historyOpen = true
+            finder.hidden = false
+            older.hidden = rows.length < 30
+            draw()
+            const hit = list.querySelector('[data-row="' + x.id + '"]')
+            if (hit) {
+              hit.scrollIntoView({ block: 'center' })
+              hit.style.background = '#ebf4ef'
+            }
+          })
+        if (x.attachment) {
+          const a = document.createElement('a')
+          a.textContent = '下载'
+          a.href = '/file/' + x.id
+          a.download = ''
+          actions.append(a)
+        }
+        if (x.mode === 'error')
+          button('重试判断', async () => {
+            await action('retry')
+            x.mode = 'pending'
+            draw()
+          })
+        button('删除', async () => {
+          if (
+            !confirm(x.attachment ? '永久删除这条消息和服务器上的文件？' : '永久删除这条消息及其摘要？')
+          )
+            return
+          await action('remove')
+          rows = rows.filter((y) => y.id !== x.id)
+          draw()
+          check()
+        })
+        el.append(t, m, original, actions)
+        list.append(el)
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) draw()
+    })
+    window.addEventListener('pagehide', draw)
+
+    let token = 0,
+      debounce,
+      config = {},
+      maxSize = 300 * 1048576
+    const finder = $('#finder'),
+      query = $('#finder input'),
+      prefs = $('#prefs')
+    function find(open) {
+      finder.hidden = !open
+      $('#closeFind').textContent = '取消'
+      if (open) query.focus()
+      else {
+        query.value = ''
+        clearTimeout(debounce)
+        refresh('bottom')
+      }
+    }
+    $('#find').onclick = () => find(finder.hidden)
+    $('#closeFind').onclick = () => find(false)
+    query.oninput = () => {
+      $('#closeFind').textContent = '取消'
+      token++
+      clearTimeout(debounce)
+      rows = []
+      list.replaceChildren()
+      older.hidden = true
+      debounce = setTimeout(() => refresh('bottom'), 260)
+    }
+    const roles = ['decision', 'summary']
+    const hosts = {
+      openai: 'https://api.openai.com/v1',
+      google: 'https://generativelanguage.googleapis.com/v1beta',
+    }
+    const field = (role, name) => $('#' + role + ' [name="' + name + '"]')
+
+    let local = true
+    function tabs(ai) {
+      $('#ai').hidden = !ai
+      $('#disk').hidden = ai
+      prefs.classList.toggle('compact', !ai || local)
+      $('#aiTab').setAttribute('aria-pressed', String(ai))
+      $('#diskTab').setAttribute('aria-pressed', String(!ai))
+      $('.sheet').scrollTop = 0
+    }
+    $('#aiTab').onclick = () => tabs(true)
+    $('#diskTab').onclick = () => tabs(false)
+    function route(on) {
+      local = on
+      if (!on) {
+        $('#decision').loadSaved()
+        if ($('#summarize').checked) $('#summary').loadSaved()
+      }
+      prefs.classList.toggle('compact', on)
+      $('#local').setAttribute('aria-pressed', String(on))
+      $('#cloud').setAttribute('aria-pressed', String(!on))
+      $('#ondevice').hidden = !on
+      $('#remote').hidden = on
+      $('#error').textContent = ''
+    }
+    $('#local').onclick = () => route(true)
+    $('#cloud').onclick = () => route(false)
+    function info() {
+      for (const role of roles) {
+        const saved = config[role]
+        const exists =
+          saved.configured &&
+          saved.kind === field(role, 'kind').value &&
+          saved.base === field(role, 'base').value.trim().replace(/\/$/, '')
+        field(role, 'key').placeholder = exists ? '••••••••••••' : 'API Key'
+      }
+      const summary = $('#summarize').checked
+      $('#startat').hidden = !summary
+      $('#summary .fields').hidden = !summary
+    }
+    function values() {
+      const v = {
+        provider: local ? 'local' : field('decision', 'kind').value,
+        summarize: $('#summarize').checked,
+      }
+      for (const k of ['capacity', 'single', 'reserve', 'threshold']) v[k] = Number($('#' + k).value)
+      for (const role of roles) {
+        const p = (v[role] = {})
+        for (const name of ['kind', 'model', 'base', 'key'])
+          p[name] = field(role, name).value?.trim() || ''
+        if (local || (role === 'summary' && !v.summarize)) v[role] = config[role]
+      }
+      return v
+    }
+    async function post(path, v) {
+      const r = await fetch('/' + path, {
+        method: 'POST',
+        headers: { 'X-Sofia': '1' },
+        body: JSON.stringify(v),
+      })
+      if (!r.ok) throw Error(r.status === 400 ? await r.text() : '请求失败')
+      return r.json()
+    }
+    function createCard(role) {
+      const decision = role === 'decision'
+      const node = document.createElement('section')
+      node.id = role
+      node.innerHTML =
+        '<div class="modelhead"><strong>' +
+        (decision ? '决策模型' : '摘要模型') +
+        '</strong>' +
+        (decision ? '' : '<label><input type="checkbox" id="summarize">启用</label>') +
+        '</div>' +
+        '<div class="fields"><label class="field">服务商<select name="kind"><option value="openai">OpenAI</option><option value="google">Google AI Studio</option></select></label>' +
+        '<label class="field">API 地址<input name="base" type="url" spellcheck="false" autocomplete="off"></label>' +
+        '<label class="field">API Key<input name="key" type="password" maxlength="512" autocomplete="new-password"></label>' +
+        '<label class="field">模型<select name="model"></select></label>' +
+        '<div class="testrow"><button class="load">获取模型</button><button class="test">测试连接</button><output aria-live="polite"></output></div></div>'
+      $('#cards').append(node)
+      const p = config[role],
+        status = node.querySelector('output')
+      const select = field(role, 'model'),
+        refreshModels = node.querySelector('.load'),
+        test = node.querySelector('.test')
+      let revision = 0,
+        timer
+      function clear(text = '获取模型') {
+        revision++
+        clearTimeout(timer)
+        status.textContent = ''
+        status.className = ''
+        const option = document.createElement('option')
+        option.value = ''
+        option.textContent = text
+        select.replaceChildren(option)
+        select.disabled = true
+        test.disabled = true
+        refreshModels.disabled = false
+      }
+      for (const k of ['kind', 'base']) field(role, k).value = p[k]
+      clear('待获取')
+      function params() {
+        const item = {}
+        for (const name of ['kind', 'model', 'base', 'key'])
+          item[name] = field(role, name).value?.trim() || ''
+        return item
+      }
+      async function loadModels() {
+        clear('获取中…')
+        const seq = revision,
+          chosen = params()
+        refreshModels.disabled = true
+        try {
+          const r = await post('models', { role, [role]: chosen })
+          if (seq !== revision || !node.isConnected) return
+          if (!r.models?.length) {
+            clear('暂无可选模型')
+            status.className = 'bad'
+            status.textContent = r.error || '无匹配模型'
+            return
+          }
+          clear('选择模型')
+          for (const id of r.models) {
+            const opt = document.createElement('option')
+            opt.textContent = id
+            opt.value = id
+            select.append(opt)
+          }
+          select.disabled = false
+          if (
+            !chosen.key &&
+            chosen.base === p.base &&
+            chosen.kind === p.kind &&
+            r.models.includes(p.model)
+          )
+            select.value = p.model
+          else if (r.models.length === 1) select.value = r.models[0]
+          test.disabled = !select.value
+        } catch {
+          if (seq === revision) {
+            clear('获取失败')
+            status.textContent = '连接失败'
+          }
+        }
+      }
+      node.loadSaved = () => {
+        if (
+          p.configured &&
+          params().base === p.base &&
+          params().kind === p.kind &&
+          !params().key &&
+          !params().model &&
+          !refreshModels.disabled
+        )
+          loadModels()
+      }
+      refreshModels.onclick = loadModels
+      field(role, 'kind').onchange = () => {
+        clear('待获取')
+        const kind = field(role, 'kind').value
+        field(role, 'base').value = kind === p.kind ? p.base : hosts[kind]
+        field(role, 'key').value = ''
+        info()
+        node.loadSaved()
+      }
+      field(role, 'base').oninput = () => {
+        clear('待获取')
+        field(role, 'key').value = ''
+        info()
+      }
+      field(role, 'key').oninput = () => {
+        clear('待获取')
+        if (params().key.length >= 12) timer = setTimeout(loadModels, 700)
+        else if (!params().key) node.loadSaved()
+      }
+      select.onchange = () => {
+        revision++
+        test.disabled = !select.value
+        status.textContent = ''
+      }
+      if (!decision)
+        $('#summarize').onchange = () => {
+          info()
+          if ($('#summarize').checked) node.loadSaved()
+        }
+      test.onclick = async () => {
+        const seq = ++revision
+        test.disabled = true
+        status.className = ''
+        status.textContent = '测试中…'
+        try {
+          const r = await post('test-model', { role, [role]: params() })
+          if (seq === revision) {
+            status.className = r.ok ? 'good' : 'bad'
+            status.textContent = r.ok ? '连接成功' : r.error
+          }
+        } catch {
+          if (seq === revision) status.textContent = '连接失败'
+        } finally {
+          if (seq === revision) test.disabled = false
+        }
+      }
+    }
+
+    $('#settings').onclick = async () => {
+      panel.open = false
+      try {
+        const r = await fetch('/settings')
+        if (!r.ok) throw Error()
+        config = await r.json()
+        for (const k of ['capacity', 'single', 'reserve', 'threshold']) $('#' + k).value = config[k]
+        $('#cards').replaceChildren()
+        roles.forEach(createCard)
+        $('#summarize').checked = config.summarize
+        $('#ondevice a').title = '模型来源 · Hugging Face'
+        tabs(true)
+        route(config.provider === 'local')
+        info()
+        prefs.showModal()
+      } catch {
+        note.textContent = '无法读取设置'
+      }
+    }
+    $('#cancel').onclick = $('#dismiss').onclick = () => prefs.close()
+    prefs.onclose = () => $('#cards').replaceChildren()
+    $('#save').onclick = async () => {
+      const v = values()
+      if (!local && (!v.decision.model || (v.summarize && !v.summary.model))) {
+        tabs(true)
+        $('#error').textContent = '请获取并选择模型'
+        return
+      }
+      for (const k of ['capacity', 'single', 'reserve', 'threshold']) {
+        const f = $('#' + k)
+        if (!f.checkValidity()) {
+          tabs(k === 'threshold')
+          f.reportValidity()
+          return
+        }
+      }
+      $('#save').disabled = true
+      try {
+        config = await post('settings', v)
+        maxSize = config.single * 1048576
+        prefs.close()
+        check()
+        note.textContent = '设置已保存'
+        setTimeout(() => {
+          if (note.textContent === '设置已保存') note.textContent = ''
+        }, 1800)
+      } catch (e) {
+        $('#error').textContent = e.message
+      } finally {
+        $('#save').disabled = false
+      }
+    }
+
+    async function refresh(mode = '') {
+      if (loading && !mode) return
+      const ticket = ++token,
+        prev = mode === 'older',
+        term = query.value.trim()
+      loading = true
+      try {
+        const r = await fetch('/search', {
+          method: 'POST',
+          headers: { 'X-Sofia': '1' },
+          body: JSON.stringify({ term, before: prev ? rows[0]?.id : null }),
+        })
+        if (!r.ok) throw Error()
+        const data = await r.json()
+        if (ticket !== token) return
+        const h = main.scrollHeight,
+          bottom = h - main.scrollTop - main.clientHeight < 60
+        if (note.textContent === '消息加载失败，正在重试') note.textContent = ''
+        if (!mode && JSON.stringify(data) === JSON.stringify(rows)) return
+        rows = prev ? data.concat(rows) : data
+        historyOpen = prev
+        older.hidden = data.length < 50
+        draw()
+        if (prev) main.scrollTop += main.scrollHeight - h
+        else if (bottom || mode) main.scrollTop = main.scrollHeight
+      } catch {
+        if (!busy && token === ticket) note.textContent = '消息加载失败，正在重试'
+      } finally {
+        if (token === ticket) loading = false
+      }
+    }
+
+    let checking = false,
+      again = false
+    const meter = $('progress')
+    function size(n) {
+      return n >= 1073741824
+        ? (n / 1073741824).toFixed(2) + ' GB'
+        : n >= 1048576
+          ? (n / 1048576).toFixed(1) + ' MB'
+          : n >= 1024
+            ? (n / 1024).toFixed(1) + ' KB'
+            : n + ' B'
+    }
+    async function check() {
+      if (checking) {
+        again = true
+        return
+      }
+      checking = true
+      try {
+        const resp = await fetch('/status', { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+        if (!resp.ok) throw Error()
+        const v = await resp.json(),
+          low = v.available < v.max
+        maxSize = v.max
+        $('#monitor').className = ''
+        $('#link').textContent = '在线'
+        const space = $('#space')
+        space.className = low ? 'low' : ''
+        space.replaceChildren()
+        const meter = $('#meter')
+        meter.className = low ? 'low' : ''
+        meter.textContent = low ? '空间不足' : size(v.used) + ' / ' + size(v.limit)
+        for (const [title, value] of [
+          ['文件', v.files + ' 个'],
+          ['已用', size(v.used) + ' / ' + size(v.limit)],
+          ['磁盘剩余', size(v.free)],
+          ['单文件上限', size(v.available)],
+        ]) {
+          const span = document.createElement('span'),
+            label = document.createElement('em')
+          label.textContent = title
+          span.append(label, value)
+          space.append(span)
+        }
+      } catch {
+        $('#monitor').className = 'warn'
+        $('#link').textContent = '重连中'
+        $('#meter').textContent = '存储'
+        $('#space').textContent = '暂时无法连接'
+      } finally {
+        checking = false
+        if (again) {
+          again = false
+          check()
+        }
+      }
+    }
+    check()
+    setInterval(() => {
+      if (!document.hidden && !checking) check()
+    }, 10000)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) check()
+    })
+    window.addEventListener('online', check)
+    function upload(file) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('POST', '/upload')
+        xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name))
+        xhr.setRequestHeader('X-Sofia', '1')
+        xhr.setRequestHeader('X-iPad', ipad)
+        meter.hidden = false
+        meter.value = 0
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total) {
+            let pct = Math.floor((e.loaded / e.total) * 100)
+            meter.value = pct
+            note.textContent = pct === 100 ? '正在保存文件' : '上传 ' + pct + '%'
+          }
+        }
+        xhr.onload = () => resolve({ ok: xhr.status === 201, status: xhr.status })
+        xhr.onerror = xhr.onabort = () => reject(Error('上传中断，请检查连接'))
+        xhr.onloadend = () => {
+          meter.hidden = true
+        }
+        xhr.send(file)
+      })
+    }
+    async function send(files) {
+      if (busy) return
+      let text = box.value
+      if (!files.length && !text.trim()) return
+      busy = true
+      document.querySelectorAll('form button').forEach((b) => (b.disabled = true))
+      try {
+        for (let file of files.length ? files : [null]) {
+          if (file && file.size > maxSize) throw Error('单文件上限 ' + size(maxSize))
+          note.textContent = file ? '正在上传文件' : '正在发送…'
+          let r = file
+            ? await upload(file)
+            : await fetch('/text', {
+                method: 'POST',
+                headers: { 'X-Sofia': '1', 'X-iPad': ipad },
+                body: file || text,
+              })
+          if (!r.ok)
+            throw Error(
+              r.status === 507
+                ? '磁盘剩余空间不足'
+                : r.status === 409
+                  ? '有其他上传，请稍后重试'
+                  : '发送失败，请重试',
+            )
+          if (!file && box.value === text) {
+            box.value = ''
+            box.style.height = 'auto'
+          }
+          note.textContent = ''
+          query.value = ''
+          finder.hidden = true
+          await refresh('bottom')
+        }
+      } catch (e) {
+        note.textContent = e.message
+      } finally {
+        check()
+        busy = false
+        document.querySelectorAll('form button').forEach((b) => (b.disabled = false))
+      }
+    }
+    $('form').onsubmit = (e) => {
+      e.preventDefault()
+      send([])
+    }
+    box.oninput = () => {
+      box.style.height = 'auto'
+      box.style.height = box.scrollHeight + 'px'
+    }
+    box.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) {
+        e.preventDefault()
+        send([])
+      }
+    }
+    $('#plus').onclick = () => pick.click()
+    pick.onchange = () => {
+      send([...pick.files])
+      pick.value = ''
+    }
+    document.onpaste = (e) => {
+      if (!prefs.open && e.clipboardData.files.length) {
+        e.preventDefault()
+        send([...e.clipboardData.files])
+      }
+    }
+    document.ondragover = (e) => e.preventDefault()
+    document.ondrop = (e) => {
+      e.preventDefault()
+      if (!prefs.open) send([...e.dataTransfer.files])
+    }
+    older.onclick = () => refresh('older')
+    refresh('bottom')
+    setInterval(() => {
+      if (!document.hidden && !historyOpen && !busy && !query.value) refresh()
+    }, 5000)
+  </script>
+</html>

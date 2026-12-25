@@ -1,0 +1,10 @@
+.runtime/
+.env*
+node_modules/
+*.db*
+*.pem
+*.key*
+blob-*
+password
+*.log
+.DS_Store
