@@ -12,7 +12,7 @@ const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 new Function(script)
 {
-  const ui = script.slice(script.indexOf('    let reader = null'), script.indexOf("    document.addEventListener('visibilitychange'"))
+  const ui = script.slice(script.indexOf('    const actionIcons ='), script.indexOf("    document.addEventListener('visibilitychange'"))
   const writes = []
   const clipboard = { writeText: text => writes.push(text) }
   const win = { navigator: { clipboard } }
@@ -24,7 +24,7 @@ new Function(script)
     children: [], hidden: false, isConnected: true, dataset: {},
     append(...items) { this.children.push(...items) },
     replaceChildren() { this.children = []; this.textContent = '' },
-    setAttribute() {},
+    setAttribute(key, value) { this[key] = value },
   })
   const list = node(), content = node(), close = node(), box = node()
   box.querySelector = key => key === '.content' ? content : node()
@@ -44,11 +44,13 @@ new Function(script)
     list, rows, async path => ({ ok: path === '/reveal/2', text: () => '原文' }), () => {})
   draw()
   const [plain, folded, file] = list.children
-  const copy = el => el.children[3].children.find(b => b.textContent === '复制')
+  const copy = el => el.children[3].children.find(b => b.dataset.action === '复制')
   const button = copy(plain), reveal = folded.children[1], original = copy(folded)
+  assert.deepEqual(plain.children[3].children.map(b => b['aria-label']), ['复制完整原文', '小窗阅读', '删除'])
+  for (const b of plain.children[3].children) assert.match(b.innerHTML, /^<svg .*<path .*<\/svg>$/)
   assert.equal(button.hidden, false)
   await button.onclick()
-  assert.equal(button.textContent, '已复制')
+  assert.equal(button.dataset.action, '已复制')
   assert.equal(copy(file), undefined)
   assert.equal(original.hidden, false)
   clipboard.write = async ([item]) => writes.push(await (await item.data['text/plain']).text())
@@ -61,7 +63,7 @@ new Function(script)
   folded.dataset.row = '2'
   draw(true)
   assert.equal(list.children[1].children[2].scrollTop, 160)
-  const popup = folded.children[3].children.find(b => b.textContent === '小窗')
+  const popup = folded.children[3].children.find(b => b.dataset.action === '小窗')
   await popup.onclick()
   assert.equal(content.textContent, '原文')
   assert.equal(content.scrollTop, 160)

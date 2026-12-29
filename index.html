@@ -4,6 +4,51 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
   /><title>Sofia · 文件中转</title>
+<!-- Lucide v1.96.0 · copy, picture-in-picture-2, trash-2, check
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—
+
+The following Lucide icons are derived from the Feather project:
+
+check, trash-2
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
   <style>
     * {
       box-sizing: border-box;
@@ -298,8 +343,27 @@
       padding: 6px 9px;
       min-height: 32px;
     }
+    .actions .icon {
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 10px;
+      color: #487568;
+    }
+    .actions .icon[data-action="已复制"] {
+      color: #137457;
+      background: #e2f2ea;
+    }
+    @media (pointer: coarse) {
+      .actions .icon { width: 44px; height: 44px; }
+    }
     .actions button:last-child {
       color: #a34d46;
+    }
+    .actions .icon[data-action="删除"]:hover {
+      background: #f9eae7;
     }
     .actions button:hover,
     .actions a:hover {
@@ -887,6 +951,7 @@
       font-size: 14px;
       cursor: pointer;
     }
+    .reader .icon { display: grid; place-items: center; min-width: 40px; min-height: 40px; }
     .reader .content {
       flex: 1;
       padding: 14px 18px;
@@ -1052,6 +1117,23 @@
         draw()
       }
     })
+    const actionIcons = {
+      复制: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
+      小窗: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4" /><rect width="10" height="7" x="12" y="13" rx="2" />',
+      删除: '<path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />',
+      已复制: '<path d="M20 6 9 17l-5-5" />',
+    }
+    function setAction(button, label) {
+      if (!Object.hasOwn(actionIcons, label)) {
+        button.textContent = label
+        return
+      }
+      button.className = 'icon'
+      button.dataset.action = label
+      button.title = label === '复制' ? '复制完整原文' : label === '小窗' ? '小窗阅读' : label
+      button.setAttribute('aria-label', button.title)
+      button.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + actionIcons[label] + '</svg>'
+    }
     let reader = null
     function closeReader() {
       if (!reader) return
@@ -1071,6 +1153,7 @@
       const state = { id, box, pip: null }
       reader = state
       close.onclick = closeReader
+      setAction(copy, '复制')
       copy.onclick = () => copyMessage(content, copy)
       box.onkeydown = e => {
         if (e.key === 'Escape') {
@@ -1157,9 +1240,9 @@
         }
         selection.removeAllRanges()
       }
-      button.textContent = '已复制'
+      setAction(button, '已复制')
       clearTimeout(button.resetLabel)
-      button.resetLabel = setTimeout(() => (button.textContent = '复制'), 1500)
+      button.resetLabel = setTimeout(() => setAction(button, '复制'), 1500)
     }
     function draw(keepPosition = false) {
       const existing = new Map()
@@ -1207,7 +1290,7 @@
         original.hidden = true
         function button(label, fn) {
           const b = document.createElement('button')
-          b.textContent = label
+          setAction(b, label)
           actions.append(b)
           b.onclick = async () => {
             b.disabled = true
@@ -1285,7 +1368,6 @@
         if (!x.attachment) {
           const target = x.mode === 'plain' ? m : original
           const copy = button('复制', b => copyMessage(target, b, () => action('reveal')))
-          copy.title = '复制完整原文'
           copy.setAttribute('aria-live', 'polite')
           button('小窗', () => {
             const position = target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
