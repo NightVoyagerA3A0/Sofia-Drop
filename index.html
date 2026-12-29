@@ -980,6 +980,32 @@
         draw()
       }
     })
+    async function copyMessage(node, button) {
+      if (node.hidden || !node.isConnected) return
+      const value = node.textContent
+      try {
+        await navigator.clipboard.writeText(value)
+      } catch {
+        if (!node.isConnected || node.hidden || document.hidden) return
+        const selection = window.getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        selection.removeAllRanges()
+        selection.addRange(range)
+        let copied = false
+        try {
+          copied = document.execCommand('copy')
+        } catch {}
+        if (!copied) {
+          note.textContent = '已选中文字，请手动复制'
+          return
+        }
+        selection.removeAllRanges()
+      }
+      button.textContent = '已复制'
+      clearTimeout(button.resetLabel)
+      button.resetLabel = setTimeout(() => (button.textContent = '复制'), 1500)
+    }
     function draw() {
       list.replaceChildren()
       if (!rows.length) {
@@ -1024,6 +1050,7 @@
               b.disabled = false
             }
           }
+          return b
         }
         async function action(op) {
           const r = await fetch('/' + op + '/' + x.id, {
@@ -1042,6 +1069,7 @@
             if (!original.hidden) {
               original.replaceChildren()
               original.hidden = true
+              if (copy) copy.hidden = true
               m.setAttribute('aria-expanded', 'false')
               return
             }
@@ -1051,6 +1079,7 @@
               if (document.hidden || !el.isConnected) return
               original.textContent = v
               original.hidden = false
+              if (copy) copy.hidden = false
               m.setAttribute('aria-expanded', 'true')
             } catch {
               note.textContent = '展开失败，请重试'
@@ -1085,7 +1114,13 @@
               hit.style.background = '#ebf4ef'
             }
           })
-        if (x.attachment) {
+        let copy
+        if (!x.attachment) {
+          const target = x.mode === 'plain' ? m : original
+          copy = button('复制', (b) => copyMessage(target, b))
+          copy.hidden = target.hidden
+          copy.setAttribute('aria-live', 'polite')
+        } else {
           const a = document.createElement('a')
           a.textContent = '下载'
           a.href = '/file/' + x.id

@@ -11,6 +11,40 @@ import { setTimeout as wait } from 'node:timers/promises'
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 new Function(script)
+{
+  const ui = script.slice(script.indexOf('    async function copyMessage('), script.indexOf("    document.addEventListener('visibilitychange'"))
+  const node = () => ({
+    children: [], hidden: false, isConnected: true, dataset: {},
+    append(...items) { this.children.push(...items) },
+    replaceChildren() { this.children = []; this.textContent = '' },
+    setAttribute() {},
+  })
+  const list = node(), writes = []
+  const rows = [
+    { id: 1, t: 1, mode: 'plain', body: '  一行\n🔎 第二行  ' },
+    { id: 2, t: 1, mode: 'summary', body: '摘要' },
+    { id: 3, t: 1, mode: 'plain', attachment: true, body: 'file.txt' },
+  ]
+  const draw = new Function('document', 'navigator', 'list', 'rows', 'fetch', 'setTimeout',
+    "const query={value:''}, note={}, ipad='', size=()=>'';\n" + ui + '\nreturn draw')
+  draw({ createElement: node }, { clipboard: { writeText: text => writes.push(text) } },
+    list, rows, async path => ({ ok: path === '/reveal/2', text: () => '原文' }), () => {})()
+  const [plain, folded, file] = list.children
+  const copy = el => el.children[3].children.find(b => b.textContent === '复制')
+  const button = copy(plain), reveal = folded.children[1], original = copy(folded)
+  assert.equal(button.hidden, false)
+  await button.onclick()
+  assert.equal(button.textContent, '已复制')
+  assert.equal(copy(file), undefined)
+  assert.equal(original.hidden, true)
+  await original.onclick()
+  await reveal.onclick()
+  assert.equal(original.hidden, false)
+  await original.onclick()
+  await reveal.onclick()
+  assert.equal(original.hidden, true)
+  assert.deepEqual(writes, [rows[0].body, '原文'])
+}
 for (const name of ['list', 'older', 'prefs', 'cards', 'settings', 'finder', 'save', 'passwordForm', 'passwordTab'])
   assert.ok(html.includes('id="' + name + '"'), name)
 const source = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8')
