@@ -12,23 +12,37 @@ const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 new Function(script)
 {
-  const ui = script.slice(script.indexOf('    async function copyMessage('), script.indexOf("    document.addEventListener('visibilitychange'"))
+  const ui = script.slice(script.indexOf('    let reader = null'), script.indexOf("    document.addEventListener('visibilitychange'"))
+  const writes = []
+  const clipboard = { writeText: text => writes.push(text) }
+  const win = { navigator: { clipboard } }
+  const doc = { defaultView: win }
   const node = () => ({
+    ownerDocument: doc, scrollTop: 0, scrollHeight: 500, clientHeight: 100,
+    querySelector() { return this.children[2] },
+    focus() {}, remove() { this.isConnected = false },
     children: [], hidden: false, isConnected: true, dataset: {},
     append(...items) { this.children.push(...items) },
     replaceChildren() { this.children = []; this.textContent = '' },
     setAttribute() {},
   })
-  const list = node(), writes = []
+  const list = node(), content = node(), close = node(), box = node()
+  box.querySelector = key => key === '.content' ? content : node()
+  box.querySelectorAll = () => [node(), close]
+  box.classList = { add() {} }
+  doc.createElement = tag => tag === 'section' ? box : node()
+  doc.body = node()
   const rows = [
     { id: 1, t: 1, mode: 'plain', body: '  一行\n🔎 第二行  ' },
     { id: 2, t: 1, mode: 'summary', body: '摘要' },
     { id: 3, t: 1, mode: 'plain', attachment: true, body: 'file.txt' },
   ]
-  const draw = new Function('document', 'navigator', 'list', 'rows', 'fetch', 'setTimeout',
+  const makeDraw = new Function('document', 'window', 'ClipboardItem', '$', 'list', 'rows', 'fetch', 'setTimeout',
     "const query={value:''}, note={}, ipad='', size=()=>'';\n" + ui + '\nreturn draw')
-  draw({ createElement: node }, { clipboard: { writeText: text => writes.push(text) } },
-    list, rows, async path => ({ ok: path === '/reveal/2', text: () => '原文' }), () => {})()
+  const draw = makeDraw(doc, win, class { constructor(data) { this.data = data } },
+    () => ({ cloneNode: node }),
+    list, rows, async path => ({ ok: path === '/reveal/2', text: () => '原文' }), () => {})
+  draw()
   const [plain, folded, file] = list.children
   const copy = el => el.children[3].children.find(b => b.textContent === '复制')
   const button = copy(plain), reveal = folded.children[1], original = copy(folded)
@@ -36,14 +50,35 @@ new Function(script)
   await button.onclick()
   assert.equal(button.textContent, '已复制')
   assert.equal(copy(file), undefined)
-  assert.equal(original.hidden, true)
-  await original.onclick()
-  await reveal.onclick()
   assert.equal(original.hidden, false)
+  clipboard.write = async ([item]) => writes.push(await (await item.data['text/plain']).text())
   await original.onclick()
+  assert.equal(folded.children[2].hidden, true)
+  assert.equal(folded.children[2].textContent, undefined)
   await reveal.onclick()
-  assert.equal(original.hidden, true)
-  assert.deepEqual(writes, [rows[0].body, '原文'])
+  await original.onclick()
+  folded.children[2].scrollTop = 160
+  folded.dataset.row = '2'
+  draw(true)
+  assert.equal(list.children[1].children[2].scrollTop, 160)
+  const popup = folded.children[3].children.find(b => b.textContent === '小窗')
+  await popup.onclick()
+  assert.equal(content.textContent, '原文')
+  assert.equal(content.scrollTop, 160)
+  close.onclick()
+  await reveal.onclick()
+  delete clipboard.write
+  await original.onclick()
+  assert.equal(folded.children[2].hidden, true)
+  assert.deepEqual(writes, [rows[0].body, '原文', '原文', '原文'])
+  const pip = { document: { head: node(), body: node() }, addEventListener() {}, close() { this.closed = true } }
+  win.documentPictureInPicture = { requestWindow: async () => pip }
+  await popup.onclick()
+  assert.equal(pip.document.body.children[0], box)
+  assert.equal(content.textContent, '原文')
+  assert.equal(folded.children[2].hidden, true)
+  close.onclick()
+  assert.equal(pip.closed, true)
 }
 for (const name of ['list', 'older', 'prefs', 'cards', 'settings', 'finder', 'save', 'passwordForm', 'passwordTab'])
   assert.ok(html.includes('id="' + name + '"'), name)

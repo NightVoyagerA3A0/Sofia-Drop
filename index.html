@@ -824,6 +824,77 @@
       justify-content: flex-start;
       gap: 8px 15px;
     }
+    article p {
+      max-height: min(13em, 34dvh);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #98b9ac transparent;
+    }
+    .actions { max-width: 100%; }
+  </style>
+  <style id="readerStyle">
+    .reader {
+      position: fixed;
+      z-index: 20;
+      top: 12%;
+      right: 4%;
+      width: min(440px, 92vw);
+      height: min(480px, 64dvh);
+      min-width: min(260px, 92vw);
+      min-height: min(160px, 64dvh);
+      max-width: 96vw;
+      max-height: 92dvh;
+      resize: both;
+      overflow: hidden;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid #cddfd6;
+      border-radius: 16px;
+      background: white;
+      box-shadow: 0 12px 40px #18382c28;
+      color: #233d33;
+      font: 16px/1.75 system-ui, sans-serif;
+    }
+    .reader.native {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      min-width: 0;
+      min-height: 0;
+      resize: none;
+      border: none;
+      border-radius: 0;
+    }
+    .reader .bar {
+      display: flex;
+      align-items: center;
+      padding: 4px 10px 4px 16px;
+      background: #f3f8f5;
+      border-bottom: 1px solid #e1ebe5;
+      font-size: 14px;
+      user-select: none;
+    }
+    .reader strong { flex: 1; }
+    .reader:not(.native) strong { cursor: move; touch-action: none; }
+    .reader button {
+      background: transparent;
+      border: 0;
+      padding: 8px 10px;
+      color: #176953;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .reader .content {
+      flex: 1;
+      padding: 14px 18px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
   </style>
   <header id="monitor">
     <svg
@@ -975,26 +1046,110 @@
     })
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !prefs.open) {
+        if (reader && !reader.pip) return closeReader()
         panel.open = false
         if (!finder.hidden) find(false)
         draw()
       }
     })
-    async function copyMessage(node, button) {
-      if (node.hidden || !node.isConnected) return
-      const value = node.textContent
+    let reader = null
+    function closeReader() {
+      if (!reader) return
+      const { box, pip } = reader
+      reader = null
+      box.remove()
+      if (pip && !pip.closed) pip.close()
+    }
+    async function openReader(id, getText, position) {
+      closeReader()
+      const box = document.createElement('section')
+      box.className = 'reader'
+      box.setAttribute('aria-label', '消息阅读窗')
+      box.innerHTML = '<div class="bar"><strong>消息</strong><button>复制</button><button aria-label="关闭小窗">✕</button></div><div class="content" tabindex="0"></div>'
+      const content = box.querySelector('.content')
+      const [copy, close] = box.querySelectorAll('button')
+      const state = { id, box, pip: null }
+      reader = state
+      close.onclick = closeReader
+      copy.onclick = () => copyMessage(content, copy)
+      box.onkeydown = e => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          closeReader()
+        }
+      }
+      if (window.documentPictureInPicture) {
+        try {
+          const pip = await window.documentPictureInPicture.requestWindow({ width: 440, height: 480 })
+          if (reader !== state) return pip.close()
+          state.pip = pip
+          pip.addEventListener('pagehide', () => {
+            if (reader === state) reader = null
+          })
+          pip.document.head.append($('#readerStyle').cloneNode(true))
+          box.classList.add('native')
+          pip.document.body.append(box)
+        } catch {
+          if (state.pip) state.pip.close()
+          state.pip = null
+        }
+      }
+      if (reader !== state) return
+      if (!state.pip) {
+        if (document.hidden) return closeReader()
+        document.body.append(box)
+        const grip = box.querySelector('strong')
+        grip.onpointerdown = e => {
+          const dx = e.clientX - box.offsetLeft, dy = e.clientY - box.offsetTop
+          grip.setPointerCapture(e.pointerId)
+          grip.onpointermove = event => {
+            box.style.left = Math.max(0, Math.min(innerWidth - box.offsetWidth, event.clientX - dx)) + 'px'
+            box.style.top = Math.max(0, Math.min(innerHeight - box.offsetHeight, event.clientY - dy)) + 'px'
+          }
+          grip.onlostpointercapture = () => { grip.onpointermove = null }
+        }
+      }
+      copy.disabled = true
+      content.textContent = '正在读取…'
       try {
-        await navigator.clipboard.writeText(value)
+        const text = await getText()
+        if (reader !== state) return
+        content.textContent = text
+        content.scrollTop = position * Math.max(0, content.scrollHeight - content.clientHeight)
+        content.focus({ preventScroll: true })
+        copy.disabled = false
       } catch {
-        if (!node.isConnected || node.hidden || document.hidden) return
-        const selection = window.getSelection()
-        const range = document.createRange()
+        content.textContent = '读取失败，请关闭后重试'
+      }
+    }
+    async function copyMessage(node, button, reveal) {
+      const folded = node.hidden
+      try {
+        const clipboard = node.ownerDocument.defaultView.navigator.clipboard
+        if (folded && clipboard?.write && typeof ClipboardItem !== 'undefined') {
+          const blob = reveal().then(text => new Blob([text], { type: 'text/plain' }))
+          // Pass a promise so the clipboard request starts during the click.
+          blob.catch(() => {})
+          await clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+        } else {
+          const value = folded ? await reveal() : node.textContent
+          await clipboard.writeText(value)
+        }
+      } catch {
+        if (folded) {
+          note.textContent = '无法直接复制，请展开后重试'
+          return
+        }
+        if (!node.isConnected || node.hidden || node.ownerDocument.hidden) return
+        const doc = node.ownerDocument
+        const selection = doc.getSelection()
+        const range = doc.createRange()
         range.selectNodeContents(node)
         selection.removeAllRanges()
         selection.addRange(range)
         let copied = false
         try {
-          copied = document.execCommand('copy')
+          copied = doc.execCommand('copy')
         } catch {}
         if (!copied) {
           note.textContent = '已选中文字，请手动复制'
@@ -1006,7 +1161,15 @@
       clearTimeout(button.resetLabel)
       button.resetLabel = setTimeout(() => (button.textContent = '复制'), 1500)
     }
-    function draw() {
+    function draw(keepPosition = false) {
+      const existing = new Map()
+      if (keepPosition === true && !document.hidden) {
+        for (const el of list.children) {
+          if (!el.dataset.row) continue
+          const p = el.querySelector('p:not([hidden])')
+          existing.set(el.dataset.row, { el, p, top: p?.scrollTop })
+        }
+      }
       list.replaceChildren()
       if (!rows.length) {
         let d = document.createElement('div')
@@ -1015,6 +1178,12 @@
         list.append(d)
       }
       for (const x of rows) {
+        const old = existing.get(String(x.id))
+        if (old && old.el.rowMode === x.mode) {
+          list.append(old.el)
+          if (old.p) old.p.scrollTop = old.top
+          continue
+        }
         const el = document.createElement('article'),
           t = document.createElement('time'),
           m = document.createElement(x.mode === 'plain' ? 'p' : 'button'),
@@ -1069,7 +1238,6 @@
             if (!original.hidden) {
               original.replaceChildren()
               original.hidden = true
-              if (copy) copy.hidden = true
               m.setAttribute('aria-expanded', 'false')
               return
             }
@@ -1079,7 +1247,6 @@
               if (document.hidden || !el.isConnected) return
               original.textContent = v
               original.hidden = false
-              if (copy) copy.hidden = false
               m.setAttribute('aria-expanded', 'true')
             } catch {
               note.textContent = '展开失败，请重试'
@@ -1089,6 +1256,7 @@
           }
         }
         el.dataset.row = x.id
+        el.rowMode = x.mode
         if (query.value.trim())
           button('定位', async () => {
             const n = ++token
@@ -1114,12 +1282,15 @@
               hit.style.background = '#ebf4ef'
             }
           })
-        let copy
         if (!x.attachment) {
           const target = x.mode === 'plain' ? m : original
-          copy = button('复制', (b) => copyMessage(target, b))
-          copy.hidden = target.hidden
+          const copy = button('复制', b => copyMessage(target, b, () => action('reveal')))
+          copy.title = '复制完整原文'
           copy.setAttribute('aria-live', 'polite')
+          button('小窗', () => {
+            const position = target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
+            return openReader(x.id, () => target.hidden ? action('reveal') : target.textContent, position)
+          })
         } else {
           const a = document.createElement('a')
           a.textContent = '下载'
@@ -1139,6 +1310,7 @@
           )
             return
           await action('remove')
+          if (reader?.id === x.id) closeReader()
           rows = rows.filter((y) => y.id !== x.id)
           draw()
           check()
@@ -1148,9 +1320,15 @@
       }
     }
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) draw()
+      if (document.hidden) {
+        if (!reader?.pip) closeReader()
+        draw()
+      }
     })
-    window.addEventListener('pagehide', draw)
+    window.addEventListener('pagehide', () => {
+      closeReader()
+      draw()
+    })
 
     let token = 0,
       debounce,
@@ -1520,7 +1698,7 @@
         rows = prev ? data.concat(rows) : data
         historyOpen = prev
         older.hidden = data.length < 50
-        draw()
+        draw(!mode || prev)
         if (prev) main.scrollTop += main.scrollHeight - h
         else if (bottom || mode) main.scrollTop = main.scrollHeight
       } catch {
